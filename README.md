@@ -22,24 +22,31 @@ the engine from your installed Firefox instead.
 | | |
 |---|---|
 | **Peeg Browser** | The browser. |
-| **Peeg Tool** | Double-click it for a menu: check for updates, import from Firefox, use an existing Firefox profile, repair. |
+| **Peeg Tool** | Double-click it for a menu: check for updates, choose which profile Peeg uses, copy data from Firefox, repair. |
 
-Your installed Firefox and its profiles are never changed. Uninstalling asks whether to also
-delete your Peeg data (bookmarks, passwords, open tabs).
+Uninstalling Peeg never touches Firefox. It asks whether to also delete Peeg's own data folder.
 
-### Bringing over your Firefox stuff
+### Your Firefox data
 
-Close Firefox first, then open **Peeg Tool** and pick one:
+Peeg opens **your Firefox profile** directly. You get the same tabs (it starts where Firefox
+left off), bookmarks, history, passwords, cookies and sign-ins, and everything stays in sync
+both ways. Peeg's look, memory settings and extras live in Peeg itself, not in the profile, so
+Firefox looks the same as before.
 
-1. **Import (copy).** Copies your bookmarks, history, saved passwords, cookies (so you stay
-   signed in), form data, site permissions, search engines and open tabs into Peeg's own
-   profile. Firefox and Peeg stay separate after that. Recommended.
-2. **Use an existing profile directly.** Peeg opens your Firefox profile as it is, with no
-   copy. Everything is shared live, but Firefox and Peeg can't both be open at once.
+Peeg and Firefox can't have the profile open at the same time. If Firefox is open when you
+start Peeg, Peeg asks you to close it first.
 
-Extensions aren't copied. uBlock Origin and Bitwarden install themselves; sign in to
-Bitwarden once. For Vaultwarden, choose "Self-hosted" on Bitwarden's sign-in screen and enter
+uBlock Origin and Bitwarden get added to the profile if it doesn't have them yet, so they show
+up in Firefox too. For Vaultwarden, choose "Self-hosted" on Bitwarden's sign-in screen and enter
 your server's URL.
+
+Prefer to keep them apart? In **Peeg Tool**:
+- **Use Peeg's own separate profile** gives Peeg a fresh profile of its own.
+- **Copy Firefox's data into Peeg's own profile** copies bookmarks, history, passwords,
+  cookies and open tabs once, then they're separate.
+- **Share Firefox's profile** goes back to the default.
+
+If Firefox isn't installed, Peeg uses its own profile.
 
 ## What's different from stock Firefox
 
@@ -63,14 +70,19 @@ The savings come from:
   playing sound, and tabs sharing your camera or microphone never sleep.
 
 **Removed.** Telemetry, studies, sponsored suggestions and shortcuts, the AI chatbot and other
-AI features, Firefox View, product promos, "recommended extensions", the default browser nag,
-and the welcome and terms screens. New tabs are blank.
+AI features, Firefox View, product promos and nudges ("pin to taskbar", "set as default"),
+"recommended extensions", the account sign-in promo, and the welcome and terms screens.
+
+**Home page.** The home page and new tabs show a small **Welcome to Peeg** page. It's a static
+page built into Peeg: no scripts, nothing loaded from the web, and no extra process.
 
 **Look.** Peeg's colours are used throughout:
 - Dark greys #161616 / #232323 / #262626 / #2b2b2b.
 - Peeg yellow (#ffcd05) line on the active tab.
 - Blue (#4772b3) for selections and menus.
 - Flat 28px tabs, a pill-shaped address bar, and small 3–5px corners.
+- Menus like Peeg's: a solid #1f1f1f popup with a thin border, compact rows, blue highlight,
+  and faint shortcut text.
 
 There's also a Peeg status bar showing tab count, sleeping tabs, RAM and updates. Click RAM to
 see each tab's memory. The half-circle button switches between dark and light.
@@ -84,6 +96,8 @@ All of them are in `about:config`, and changes stick:
 | `peeg.tabs.sleepAfterMinutes` | 15 | 0 turns tab sleeping off |
 | `peeg.statusbar.enabled` | true | |
 | `peeg.update.autoCheck` | true | check for updates at start and every 6 hours |
+| `peeg.welcome.newTab` | true | false = blank new tabs (restart to apply) |
+| `browser.startup.homepage` | about:peeg | the Welcome page |
 | `dom.ipc.processCount` | 4 | lower = less RAM, higher = more parallel |
 | `browser.startup.page` | 3 | 3 = reopen last session, 1 = blank page |
 | `signon.rememberSignons` | false | Firefox's password saving (Bitwarden does this) |
@@ -130,11 +144,11 @@ offers it within 6 hours.
                        peeg.cfg                    memory settings, tab sleeping, status bar, update button
                        defaults\pref\autoconfig.js
                        distribution\policies.json  installs uBlock Origin + Bitwarden, removes extras
-  peeg\              theme (peeg-chrome.css) and icons
+  peeg\              theme (peeg-chrome.css), Welcome page and icons
 
 %APPDATA%\Peeg Browser\                   your data (kept by updates)
   peeg.ini           which profile Peeg uses
-  profile\           Peeg's own profile
+  profile\           Peeg's own profile (only if you switch away from sharing Firefox's)
   updates\           update downloads and status
 ```
 

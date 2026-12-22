@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<!-- Peeg Browser's home page and new tab (about:peeg). Static: no scripts, nothing loaded from the web.
+     {{LOGO}}, {{VERSION}} and {{ENGINE}} are filled in when Peeg writes this file. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="color-scheme" content="dark light">
+<title>New Tab</title>
+<link rel="icon" href="data:image/png;base64,{{LOGO}}">
+<style>
+  :root {
+    --area: #2b2b2b;
+    --text: #e1e1e1;
+    --text2: #b4b4b4;
+    --text3: #858585;
+    --accent: #ffcd05;
+    --chip: #2a2a2a;
+    --chip-b: #474747;
+    --glow: rgba(255, 205, 5, .10);
+    --shadow: rgba(0, 0, 0, .45);
+    font: 12px Inter, "Segoe UI", system-ui, sans-serif;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --area: #f6f6f7;
+      --text: #1d1f23;
+      --text2: #4b4f57;
+      --text3: #7c818a;
+      --accent: #8f6c00;
+      --chip: #eef0f3;
+      --chip-b: #c9ccd2;
+      --glow: rgba(255, 205, 5, .22);
+      --shadow: rgba(60, 50, 0, .28);
+    }
+  }
+  html, body { height: 100%; margin: 0; }
+  body {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: radial-gradient(ellipse at 50% 42%, var(--glow) 0, transparent 38%), var(--area);
+    color: var(--text);
+    user-select: none;
+    cursor: default;
+  }
+  main { display: flex; flex-direction: column; align-items: center; gap: 8px; margin-top: -6vh; }
+  img { width: 120px; height: 120px; filter: drop-shadow(0 6px 16px var(--shadow)); margin-bottom: 6px; }
+  h1 { margin: 0; font-size: 22px; font-weight: 600; letter-spacing: .2px; }
+  h1 span { color: var(--accent); }
+  p { margin: 0; color: var(--text2); }
+  kbd {
+    font: 10.5px "JetBrains Mono", Consolas, monospace;
+    padding: 0 4px;
+    border: 1px solid var(--chip-b);
+    border-bottom-width: 2px;
+    border-radius: 3px;
+    color: var(--text2);
+    background: var(--chip);
+  }
+  .ver { margin-top: 18px; color: var(--text3); font-size: 11px; }
+</style>
+</head>
+<body>
+<main>
+  <img src="data:image/png;base64,{{LOGO}}" alt="">
+  <h1>Welcome to <span>Peeg</span></h1>
+  <p>Search or type an address above &nbsp;<kbd>Ctrl</kbd> <kbd>L</kbd></p>
+  <div class="ver">Peeg Browser {{VERSION}} · Firefox {{ENGINE}}</div>
+</main>
+</body>
+</html>

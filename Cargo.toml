@@ -1,6 +1,6 @@
 [package]
 name = "peeg-browser"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 description = "Peeg Browser: a lean, Peeg-styled Firefox for Windows, with a Rust launcher, updater and profile tools"
 repository = "https://github.com/EMBoots/peeg-browser"
@@ -16,6 +16,8 @@ windows-sys = { version = "0.59", features = [
   "Win32_Security_Cryptography_Catalog",
   "Win32_Security_Cryptography_Sip",
   "Win32_Security_WinTrust",
+  "Win32_System_Diagnostics_ToolHelp",
+  "Win32_System_Threading",
 ] }
 
 [lib]

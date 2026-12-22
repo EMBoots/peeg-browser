@@ -23,10 +23,12 @@ Peeg Tool
                                   downloaded Firefox installer
   peeg-tool engine copy-installed copy the installed Firefox in as the engine (offline)
   peeg-tool list                  Firefox profiles on this PC
+  peeg-tool use firefox           share Firefox's default profile (the default): same tabs,
+                                  bookmarks, passwords and sign-ins as Firefox
+  peeg-tool use PROFILE           share a different Firefox profile
+  peeg-tool use peeg              use Peeg's own separate profile instead
   peeg-tool import [PROFILE]      copy bookmarks, history, passwords, cookies and open tabs
                                   from a Firefox profile into Peeg's own profile
-  peeg-tool use PROFILE           run Peeg directly on an existing Firefox profile (no copy)
-  peeg-tool use peeg              go back to Peeg's own profile
   peeg-tool repair                rewrite Peeg's config, theme and policies
   peeg-tool shortcuts             Desktop and Start menu shortcuts (portable copies)
 
@@ -159,20 +161,22 @@ fn menu(layout: &Layout) -> Result<()> {
     status(layout)?;
     println!(
         "\n  1) Check for updates\n  \
-         2) Import bookmarks, history, passwords and tabs from Firefox (copy)\n  \
-         3) Use an existing Firefox profile directly\n  \
-         4) Go back to Peeg's own profile\n  \
-         5) Repair Peeg's config and theme\n"
+         2) Share Firefox's profile: same tabs, bookmarks and passwords as Firefox (default)\n  \
+         3) Share a different Firefox profile\n  \
+         4) Use Peeg's own separate profile\n  \
+         5) Copy Firefox's data into Peeg's own profile\n  \
+         6) Repair Peeg's config and theme\n"
     );
-    match ask("Choose 1-5 (Enter to quit): ").as_str() {
+    match ask("Choose 1-6 (Enter to quit): ").as_str() {
         "1" => update_interactive(layout),
-        "2" => import(layout, None),
+        "2" => use_profile(layout, "firefox"),
         "3" => {
             let p = pick_profile()?;
             use_path(layout, &p)
         }
         "4" => use_profile(layout, "peeg"),
-        "5" => repair(layout),
+        "5" => import(layout, None),
+        "6" => repair(layout),
         _ => Ok(()),
     }
 }
@@ -186,7 +190,13 @@ fn status(layout: &Layout) -> Result<()> {
         None => println!("  Engine        not set up yet (downloads on first start)"),
     }
     let p = layout.profile();
-    let kind = if layout.uses_own_profile() { "Peeg's own" } else { "existing Firefox profile" };
+    let kind = if layout.uses_own_profile() {
+        "Peeg's own"
+    } else if layout.follows_firefox() {
+        "Firefox's default, shared with Firefox"
+    } else {
+        "Firefox profile, shared with Firefox"
+    };
     let running = if profile_in_use(&p) { "  (open now)" } else { "" };
     println!("  Profile       {kind}: {}{running}", p.display());
     Ok(())
@@ -304,13 +314,24 @@ fn use_profile(layout: &Layout, which: &str) -> Result<()> {
         println!("Peeg will use its own profile: {}", layout.own_profile().display());
         return Ok(());
     }
+    if which.eq_ignore_ascii_case("firefox") {
+        let p = firefox_default_profile().ok_or("Firefox isn't set up on this PC (no default profile found)")?;
+        layout.follow_firefox()?;
+        println!(
+            "Peeg will share Firefox's profile:\n  {}\n\n\
+             Same tabs, bookmarks, passwords and sign-ins as Firefox. Peeg and Firefox can't be open\n\
+             at the same time: Peeg asks you to close Firefox if it is.",
+            p.display()
+        );
+        return Ok(());
+    }
     let p = resolve_profile(which).ok_or_else(|| format!("no Firefox profile called `{which}`. Try `peeg-tool list`."))?;
     use_path(layout, &p)
 }
 
 fn use_path(layout: &Layout, p: &Path) -> Result<()> {
     println!(
-        "\nPeeg will open this profile directly:\n  {}\n\n\
+        "\nPeeg will share this Firefox profile:\n  {}\n\n\
          Notes:\n  \
          - Peeg and Firefox can't have it open at the same time.\n  \
          - Peeg's look and memory settings stay out of the profile, so Firefox looks the same as before\n    \

@@ -2,6 +2,7 @@
 //! keeps Peeg's files in place, and starts the browser. Arguments (URLs, files) pass through.
 #![windows_subsystem = "windows"]
 
+use peeg::profiles::{engine_running, profile_in_use};
 use peeg::{apply_peeg_files, update::State, Layout, Result};
 use std::ffi::OsStr;
 use std::fs;
@@ -14,10 +15,19 @@ extern "system" {
     fn MessageBoxW(hwnd: *mut core::ffi::c_void, text: *const u16, caption: *const u16, kind: u32) -> i32;
 }
 
-fn message(text: &str) {
+fn message_box(text: &str, kind: u32) -> i32 {
     let wide = |s: &str| OsStr::new(s).encode_wide().chain(Some(0)).collect::<Vec<u16>>();
     let (t, c) = (wide(text), wide("Peeg Browser"));
-    unsafe { MessageBoxW(std::ptr::null_mut(), t.as_ptr(), c.as_ptr(), 0x10) };
+    unsafe { MessageBoxW(std::ptr::null_mut(), t.as_ptr(), c.as_ptr(), kind) }
+}
+
+fn message(text: &str) {
+    message_box(text, 0x10); // MB_ICONERROR
+}
+
+/// Retry / Cancel. True for Retry.
+fn ask_retry(text: &str) -> bool {
+    message_box(text, 0x5 | 0x40) == 4 // MB_RETRYCANCEL | MB_ICONINFORMATION → IDRETRY
 }
 
 fn run() -> Result<()> {
@@ -51,19 +61,37 @@ fn run() -> Result<()> {
     apply_peeg_files(&layout)?;
 
     let profile = layout.profile();
-    if layout.uses_own_profile() {
+    let own = layout.uses_own_profile();
+    if own {
         fs::create_dir_all(&profile).map_err(|e| format!("can't create the profile folder: {e}"))?;
     } else if !profile.is_dir() {
         return Err(format!(
             "The profile in peeg.ini doesn't exist:\n{}\n\nRun Peeg Tool to pick another one.",
             profile.display()
         ));
+    } else {
+        // Shared with Firefox: only one of them can have it open. If Peeg has it open, the
+        // engine hands this start over to the open window (new window / the URL passed).
+        while profile_in_use(&profile) && !engine_running(&layout.engine()) {
+            if !ask_retry(
+                "Firefox is open.\n\n\
+                 Peeg Browser uses your Firefox profile (same tabs, bookmarks and passwords), \
+                 and only one of them can have it open at a time.\n\n\
+                 Close Firefox, then click Retry.",
+            ) {
+                return Ok(());
+            }
+        }
     }
 
-    Command::new(layout.firefox_exe())
-        .arg("-profile")
-        .arg(&profile)
-        .args(&args)
+    let mut cmd = Command::new(layout.firefox_exe());
+    cmd.arg("-profile").arg(&profile);
+    if !own {
+        // Peeg's engine and your Firefox can be a version apart for a day or two around
+        // updates; don't let that block opening the shared profile.
+        cmd.arg("-allow-downgrade");
+    }
+    cmd.args(&args)
         .current_dir(layout.engine())
         // Read by peeg.cfg: where updates and Peeg's own profile live.
         .env("PEEG_DATA_DIR", &layout.data)

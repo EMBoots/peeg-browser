@@ -6,14 +6,14 @@
 //! Peeg Browser.exe   launcher
 //! Peeg Tool.exe      engine / update / import tool
 //! engine\            Firefox engine (downloaded from Mozilla) plus Peeg's config
-//! peeg\              theme stylesheet, icons, version.txt
+//! peeg\              theme stylesheet, Welcome page, icons, version.txt
 //! ```
 //!
 //! Data folder (`%APPDATA%\Peeg Browser`, or the program folder itself in portable mode):
 //!
 //! ```text
 //! peeg.ini           which profile to use
-//! profile\           Peeg's own profile
+//! profile\           Peeg's own profile (used when not sharing Firefox's)
 //! updates\           update downloads and state.json (read by the Update button)
 //! ```
 
@@ -36,6 +36,21 @@ pub const PEEG_CFG: &str = include_str!("../assets/peeg.cfg");
 pub const CHROME_CSS: &str = include_str!("../assets/peeg-chrome.css");
 pub const ICON: &[u8] = include_bytes!("../assets/peeg.ico");
 pub const LOGO: &[u8] = include_bytes!("../assets/peeg-logo.png");
+pub const WELCOME_HTML: &str = include_str!("../assets/welcome.html");
+
+/// Standard base64, for embedding the logo in the Welcome page.
+pub fn base64(data: &[u8]) -> String {
+    const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(data.len().div_ceil(3) * 4);
+    for c in data.chunks(3) {
+        let n = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32;
+        out.push(T[(n >> 18) as usize & 63] as char);
+        out.push(T[(n >> 12) as usize & 63] as char);
+        out.push(if c.len() > 1 { T[(n >> 6) as usize & 63] as char } else { '=' });
+        out.push(if c.len() > 2 { T[n as usize & 63] as char } else { '=' });
+    }
+    out
+}
 
 pub type Result<T> = std::result::Result<T, String>;
 
@@ -79,34 +94,61 @@ impl Layout {
     pub fn config_file(&self) -> PathBuf { self.data.join("peeg.ini") }
     pub fn updates_dir(&self) -> PathBuf { self.data.join("updates") }
 
-    /// The profile Peeg starts with: `profile=` in peeg.ini, or Peeg's own `profile` folder.
-    pub fn profile(&self) -> PathBuf {
+    /// `profile=` from peeg.ini, if set.
+    fn profile_setting(&self) -> Option<String> {
         let text = fs::read_to_string(self.config_file()).unwrap_or_default();
-        for line in text.lines() {
-            if let Some(v) = line.trim().strip_prefix("profile=") {
-                let v = v.trim();
-                if !v.is_empty() {
-                    let p = PathBuf::from(v);
-                    return if p.is_absolute() { p } else { self.data.join(p) };
-                }
+        text.lines()
+            .filter_map(|l| l.trim().strip_prefix("profile=").map(|v| v.trim().to_string()))
+            .find(|v| !v.is_empty())
+    }
+
+    /// The profile Peeg opens. peeg.ini `profile=`:
+    /// - not set, or `firefox`: Firefox's default profile, shared live with Firefox
+    ///   (Peeg's own profile if Firefox isn't set up on this PC)
+    /// - `profile`: Peeg's own, separate profile
+    /// - anything else: that profile folder
+    pub fn profile(&self) -> PathBuf {
+        match self.profile_setting() {
+            None => profiles::firefox_default_profile().unwrap_or_else(|| self.own_profile()),
+            Some(v) if v.eq_ignore_ascii_case("firefox") => {
+                profiles::firefox_default_profile().unwrap_or_else(|| self.own_profile())
+            }
+            Some(v) => {
+                let p = PathBuf::from(v);
+                if p.is_absolute() { p } else { self.data.join(p) }
             }
         }
-        self.own_profile()
     }
 
     pub fn uses_own_profile(&self) -> bool {
         same_path(&self.profile(), &self.own_profile())
     }
 
+    /// Following Firefox's default profile (the default setting)?
+    pub fn follows_firefox(&self) -> bool {
+        !self.uses_own_profile() && self.profile_setting().is_none_or(|v| v.eq_ignore_ascii_case("firefox"))
+    }
+
     /// Point Peeg at another profile folder, or back at its own with `None`.
     pub fn set_profile(&self, p: Option<&Path>) -> Result<()> {
-        let value = match p {
+        self.write_profile_setting(&match p {
             Some(p) => p.display().to_string(),
             None => "profile".to_string(),
-        };
+        })
+    }
+
+    /// Share Firefox's default profile (follows it if Firefox's default changes).
+    pub fn follow_firefox(&self) -> Result<()> {
+        self.write_profile_setting("firefox")
+    }
+
+    fn write_profile_setting(&self, value: &str) -> Result<()> {
         let text = format!(
             "# Peeg Browser settings. Change with \"Peeg Tool.exe\", or edit by hand.\n\
-             # profile = the Firefox profile folder Peeg uses (relative paths are inside this folder)\n\
+             # profile = which profile Peeg opens:\n\
+             #   firefox  Firefox's default profile, shared with Firefox (the default)\n\
+             #   profile  Peeg's own separate profile\n\
+             #   a folder any other profile folder (relative paths are inside this folder)\n\
              profile={value}\n"
         );
         ctx(fs::create_dir_all(&self.data), || "can't create the data folder".into())?;
@@ -165,7 +207,12 @@ fn write_if_changed(path: &Path, data: &[u8]) -> Result<bool> {
 pub fn apply_peeg_files(layout: &Layout) -> Result<usize> {
     let e = layout.engine();
     let p = layout.peeg_dir();
-    let files: [(PathBuf, &[u8]); 9] = [
+    let welcome = WELCOME_HTML
+        .replace("{{LOGO}}", &base64(LOGO))
+        .replace("{{VERSION}}", VERSION)
+        .replace("{{ENGINE}}", &engine::version_of(&e).unwrap_or_default());
+    let files: [(PathBuf, &[u8]); 10] = [
+        (p.join("welcome.html"), welcome.as_bytes()),
         (e.join("defaults").join("pref").join("autoconfig.js"), AUTOCONFIG.as_bytes()),
         (e.join("peeg.cfg"), PEEG_CFG.as_bytes()),
         (e.join("distribution").join("policies.json"), POLICIES.as_bytes()),
@@ -183,4 +230,26 @@ pub fn apply_peeg_files(layout: &Layout) -> Result<usize> {
         }
     }
     Ok(n)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn base64_matches_standard() {
+        assert_eq!(base64(b""), "");
+        assert_eq!(base64(b"f"), "Zg==");
+        assert_eq!(base64(b"fo"), "Zm8=");
+        assert_eq!(base64(b"foo"), "Zm9v");
+        assert_eq!(base64(b"foobar"), "Zm9vYmFy");
+    }
+
+    #[test]
+    fn welcome_page_is_filled_in() {
+        let page = WELCOME_HTML.replace("{{LOGO}}", &base64(LOGO)).replace("{{VERSION}}", VERSION).replace("{{ENGINE}}", "1.0");
+        assert!(!page.contains("{{"));
+        assert!(page.contains("Welcome to <span>Peeg</span>"));
+        assert!(!page.contains("<script"));
+    }
 }

@@ -10,7 +10,7 @@
   --peeg-area: #2b2b2b;
   --peeg-sub: #232323;
   --peeg-pop: #1f1f1f;
-  --peeg-pop-b: #3a3a3a;
+  --peeg-pop-b: #3c3c3c;
   --peeg-hover: #303030;
   --peeg-widget: #4a4a4a;
   --peeg-widget-h: #575757;
@@ -123,7 +123,7 @@
   --sidebar-text-color: var(--peeg-text) !important;
   --sidebar-border-color: var(--peeg-line-d) !important;
   --focus-outline-color: var(--peeg-blue) !important;
-  --button-background-color: var(--peeg-widget) !important;
+  --button-background-color: var(--peeg-widget) !important; /* real buttons; panels override this */
   --button-background-color-hover: var(--peeg-widget-h) !important;
   --button-background-color-primary: var(--peeg-blue) !important;
   --button-background-color-primary-hover: var(--peeg-blue-h) !important;
@@ -154,6 +154,9 @@
 #nav-bar { padding-block: 2px !important; }
 #PersonalToolbar { border-top: 1px solid var(--peeg-line) !important; font-size: 11.5px !important; }
 #PersonalToolbar toolbarbutton.bookmark-item { border-radius: 3px !important; padding: 1px 6px !important; }
+/* no "Import bookmarks…" button, and no empty bookmarks bar on new tabs */
+#import-button { display: none !important; }
+:root:not([customizing]) #PersonalToolbar:has(#PlacesToolbarItems:empty) { display: none !important; }
 
 /* ------------------------------------------------------------ tabs: flat, square-ish, Peeg doc-tab style */
 .tabbrowser-tab {
@@ -207,19 +210,155 @@
 #identity-box, #tracking-protection-icon-container { border-radius: 8px !important; }
 #urlbar-search-mode-indicator, #searchmode-switcher { border-radius: 8px !important; }
 
-/* ------------------------------------------------------------ buttons, menus, panels */
+/* ------------------------------------------------------------ toolbar buttons */
 toolbarbutton { --toolbarbutton-outer-padding: 1px !important; }
 .toolbarbutton-1 > .toolbarbutton-icon,
 .toolbarbutton-1 > .toolbarbutton-badge-stack { border-radius: 3px !important; }
-menupopup, panel { --panel-shadow: 0 10px 30px var(--peeg-shadow) !important; }
-menupopup menuitem, menupopup menu { border-radius: 3px !important; font-size: 12px !important; }
-menupopup menuitem[_moz-menuactive], menupopup menu[_moz-menuactive] {
-  background-color: var(--peeg-blue) !important;
+
+/* ------------------------------------------------------------ menus and panels: Peeg's .menupop / .mp-item
+   Popup: --pop background, 1px --pop-b border, 5px corners, 3px inset, deep shadow.
+   Rows: 4px 10px 4px 8px, 3px corners, blue with white text on hover, shortcuts faint at 10.5px.
+   The engine sets its own popup colours on each panel, so the tokens are set there too. */
+panel, menupopup, tooltip {
+  /* the engine's popup.css draws ::part(content) from these */
+  --panel-background-color: var(--peeg-pop) !important;
+  --panel-text-color: var(--peeg-text) !important;
+  --panel-box-shadow: 0 10px 30px var(--peeg-shadow) !important;
+  --menuitem-border-radius: 3px !important;
+  --panel-background: var(--peeg-pop) !important;
+  --panel-color: var(--peeg-text) !important;
+  --panel-border-color: var(--peeg-pop-b) !important;
+  --panel-border-radius: 5px !important;
+  --panel-separator-color: var(--peeg-line) !important;
+  --panel-item-hover-bgcolor: var(--peeg-blue) !important;
+  --panel-item-active-bgcolor: var(--peeg-blue-h) !important;
+  --panel-shadow: 0 10px 30px var(--peeg-shadow) !important;
+  --arrowpanel-background: var(--peeg-pop) !important;
+  --arrowpanel-color: var(--peeg-text) !important;
+  --arrowpanel-border-color: var(--peeg-pop-b) !important;
+  --arrowpanel-dimmed: var(--peeg-hover) !important;
+  --arrowpanel-dimmed-further: var(--peeg-widget) !important;
+  --menu-background-color: var(--peeg-pop) !important;
+  --menu-color: var(--peeg-text) !important;
+  --menu-border-color: var(--peeg-pop-b) !important;
+  --menuitem-hover-background-color: var(--peeg-blue) !important;
+  --menuitem-hover-color: #fff !important;
+  --menu-disabled-color: var(--peeg-dim) !important;
+  --button-background-color: transparent !important;
+  --button-background-color-hover: var(--peeg-hover) !important;
+  --button-text-color: var(--peeg-text) !important;
+  color: var(--peeg-text) !important;
+  font: 12px var(--peeg-font) !important;
+}
+menupopup { --panel-padding: 3px !important; }
+
+/* app menu, bookmarks, history, downloads, extensions: panel rows */
+panelview .panel-subview-body { padding: 3px !important; }
+.subviewbutton {
+  appearance: none !important;
+  background: transparent !important;
+  color: var(--peeg-text) !important;
+  margin: 0 !important;
+  padding: 4px 10px 4px 8px !important;
+  min-height: 24px !important;
+  border: 0 !important;
+  border-radius: 3px !important;
+  font: 12px var(--peeg-font) !important;
+  gap: 8px;
+}
+.subviewbutton:not([disabled], .toolbaritem-combined-buttons):is(:hover, [open], :focus-visible),
+.toolbaritem-combined-buttons > .subviewbutton:not([disabled]):is(:hover, :focus-visible) {
+  background: var(--peeg-blue) !important;
+  color: #fff !important;
+  outline: none !important;
+}
+.subviewbutton:not([disabled], .toolbaritem-combined-buttons):hover:active { background: var(--peeg-blue-h) !important; }
+.subviewbutton[disabled] { color: var(--peeg-dim) !important; opacity: 1 !important; }
+.subviewbutton-iconic > .toolbarbutton-icon { width: 14px !important; height: 14px !important; fill: currentColor !important; -moz-context-properties: fill, fill-opacity; }
+/* Peeg's menus have no icon gutter: rows without an icon start at the edge */
+:is(#appMenu-mainView, #appMenu-moreTools, #PanelUI-helpView) .subviewbutton:not(.subviewbutton-iconic) > .toolbarbutton-icon { display: none !important; }
+.subviewbutton > .toolbarbutton-text { padding: 0 !important; }
+.subviewbutton[shortcut]::after {
+  color: var(--peeg-text3) !important;
+  font-size: 10.5px !important;
+  padding-inline-start: 18px !important;
+  opacity: 1 !important;
+}
+.subviewbutton[shortcut]:not([disabled]):hover::after { color: #dfe8f7 !important; }
+.subviewbutton-nav::after { fill: currentColor !important; opacity: .7; }
+/* combined rows (zoom −/100%/+, account): the row itself stays flat, its buttons are small Peeg widgets */
+.subviewbutton.toolbaritem-combined-buttons { padding-block: 1px !important; }
+.toolbaritem-combined-buttons > .subviewbutton { min-height: 22px !important; padding: 2px 6px !important; }
+#appMenu-zoom-reset-button2 { background: var(--peeg-chip) !important; border: 1px solid var(--peeg-line) !important; font-family: var(--peeg-mono) !important; font-size: 10.5px !important; }
+/* separators: Peeg's .mp-sep */
+panelview toolbarseparator {
+  appearance: none !important;
+  border: 0 !important;
+  border-top: 1px solid var(--peeg-line) !important;
+  margin: 3px 4px !important;
+  padding: 0 !important;
+  min-height: 0 !important;
+  height: 0 !important;
+}
+/* right-click menu separators: the engine draws the line in ::before; this is Peeg's spacing */
+menupopup menuseparator { padding: 3px 4px !important; margin: 0 !important; }
+/* subview titles ("History", "Bookmarks"): small and quiet, like Peeg's menu headings */
+.panel-header { padding: 4px 6px !important; min-height: 28px !important; }
+.panel-header > h1 { font: 600 12px var(--peeg-font) !important; color: var(--peeg-text) !important; }
+.panel-header + toolbarseparator { margin-inline: 4px !important; }
+/* panel footers and their buttons (e.g. "Manage bookmarks") */
+.panel-footer { padding: 3px !important; gap: 3px; background: transparent !important; }
+.panel-footer > button { border-radius: 3px !important; min-height: 24px !important; margin: 0 !important; font: 12px var(--peeg-font) !important; }
+.panel-footer > button:not([disabled]):hover { background: var(--peeg-blue) !important; color: #fff !important; }
+.panel-footer > button[default] { background: var(--peeg-blue) !important; color: #fff !important; }
+
+/* right-click and dropdown menus: Peeg's .mp-item */
+menupopup > :is(menuitem, menu, menucaption) {
+  appearance: none !important;
+  margin: 0 !important;
+  padding: 4px 10px 4px 8px !important;
+  min-height: 22px !important;
+  border-radius: 3px !important;
+  color: var(--peeg-text) !important;
+  background: transparent !important;
+  font: 12px var(--peeg-font) !important;
+}
+menupopup > :is(menuitem, menu)[_moz-menuactive]:not([disabled]) {
+  background: var(--peeg-blue) !important;
   color: #fff !important;
 }
-.subviewbutton { border-radius: 3px !important; font-size: 12px !important; }
-.subviewbutton:not([disabled]):hover { background: var(--peeg-blue) !important; color: #fff !important; }
+menupopup > :is(menuitem, menu)[disabled] { color: var(--peeg-dim) !important; }
+menupopup > menucaption { color: var(--peeg-text3) !important; font-size: 10.5px !important; padding-block: 4px 2px !important; }
+menupopup .menu-accel-container, menupopup .menu-accel, menupopup .menu-iconic-accel {
+  color: var(--peeg-text3) !important;
+  font-size: 10.5px !important;
+  padding-inline-start: 18px !important;
+}
+menupopup > :is(menuitem, menu)[_moz-menuactive]:not([disabled]) :is(.menu-accel-container, .menu-accel, .menu-iconic-accel) { color: #dfe8f7 !important; }
+menupopup > menuitem:is([type="checkbox"], [type="radio"])[checked] .menu-iconic-icon,
+menupopup > menuitem:is([type="checkbox"], [type="radio"])[checked] .menu-check { fill: var(--peeg-yellow) !important; color: var(--peeg-yellow) !important; }
+menupopup > menuitem[_moz-menuactive]:is([type="checkbox"], [type="radio"])[checked] :is(.menu-iconic-icon, .menu-check) { fill: #fff !important; color: #fff !important; }
+
+/* tooltips: a small Peeg pop */
+tooltip {
+  appearance: none !important;
+  background: var(--peeg-pop) !important;
+  color: var(--peeg-text) !important;
+  border: 1px solid var(--peeg-pop-b) !important;
+  border-radius: 3px !important;
+  padding: 3px 7px !important;
+  font-size: 11px !important;
+}
+
+/* address bar suggestions */
 .urlbarView-row[selected] > .urlbarView-row-inner { background: var(--peeg-blue) !important; color: #fff !important; border-radius: 3px !important; }
+
+/* things Peeg doesn't use: the account sign-in promo (shown only when not signed in; a signed-in
+   account still shows), AI windows and chats, referrals */
+:root[fxastatus="not_configured"] :is(#appMenu-fxa-status2, #appMenu-fxa-sign-in-promo, #appMenu-fxa-separator),
+:root:not([fxastatus]) :is(#appMenu-fxa-status2, #appMenu-fxa-sign-in-promo, #appMenu-fxa-separator),
+#appMenu-new-ai-window-button, #appMenu-chats-history-button,
+#appMenu-referrals-separator, #appMenu-referrals-button { display: none !important; }
 
 /* ------------------------------------------------------------ content area, sidebar, find bar */
 #tabbrowser-tabpanels, #browser, #appcontent { background: var(--peeg-area) !important; }

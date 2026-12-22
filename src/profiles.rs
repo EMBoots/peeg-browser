@@ -45,11 +45,61 @@ pub fn firefox_profiles() -> Vec<FxProfile> {
         let (Some(name), Some(rel)) = (get(s, "Name"), get(s, "Path")) else { continue };
         let relative = get(s, "IsRelative").as_deref() != Some("0");
         let path = if relative { base.join(rel.replace('/', "\\")) } else { PathBuf::from(&rel) };
-        let is_default = install_defaults.iter().any(|d| d == &rel);
+        // Firefox marks its default per installation; very old profiles.ini files use Default=1.
+        let is_default = if install_defaults.is_empty() {
+            get(s, "Default").as_deref() == Some("1")
+        } else {
+            install_defaults.iter().any(|d| d == &rel)
+        };
         out.push(FxProfile { name, path, is_default });
     }
     out.sort_by_key(|p| !p.is_default);
     out
+}
+
+/// The profile Firefox opens by default, if Firefox is set up on this PC.
+pub fn firefox_default_profile() -> Option<PathBuf> {
+    let all = firefox_profiles();
+    let pick = all.iter().find(|p| p.is_default && p.path.is_dir()).or_else(|| if all.len() == 1 { all.first() } else { None })?;
+    Some(pick.path.clone()).filter(|p| p.is_dir())
+}
+
+/// Is a browser running from this engine folder (i.e. Peeg itself, not Firefox)?
+pub fn engine_running(engine_dir: &Path) -> bool {
+    use std::os::windows::ffi::OsStringExt;
+    use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
+    use windows_sys::Win32::System::Diagnostics::ToolHelp::*;
+    use windows_sys::Win32::System::Threading::*;
+    let want = engine_dir.join("firefox.exe");
+    unsafe {
+        let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        if snap == INVALID_HANDLE_VALUE {
+            return false;
+        }
+        let mut entry: PROCESSENTRY32W = std::mem::zeroed();
+        entry.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
+        let mut found = false;
+        let mut ok = Process32FirstW(snap, &mut entry) != 0;
+        while ok && !found {
+            let name_len = entry.szExeFile.iter().position(|&c| c == 0).unwrap_or(entry.szExeFile.len());
+            let name = String::from_utf16_lossy(&entry.szExeFile[..name_len]);
+            if name.eq_ignore_ascii_case("firefox.exe") {
+                let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, entry.th32ProcessID);
+                if !h.is_null() {
+                    let mut buf = [0u16; 1024];
+                    let mut len = buf.len() as u32;
+                    if QueryFullProcessImageNameW(h, PROCESS_NAME_WIN32, buf.as_mut_ptr(), &mut len) != 0 {
+                        let path = PathBuf::from(std::ffi::OsString::from_wide(&buf[..len as usize]));
+                        found = same_path(&path, &want);
+                    }
+                    CloseHandle(h);
+                }
+            }
+            ok = Process32NextW(snap, &mut entry) != 0;
+        }
+        CloseHandle(snap);
+        found
+    }
 }
 
 /// Pick a Firefox profile by name, by folder name, or by path.
