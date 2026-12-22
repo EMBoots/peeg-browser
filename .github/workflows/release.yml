@@ -1,0 +1,82 @@
+# Builds Peeg Browser on every push, and publishes a GitHub release when a version tag is pushed.
+#
+# To release: bump `version` in Cargo.toml, commit, then
+#   git tag v0.2.0 && git push origin v0.2.0
+# Installed copies of Peeg see the new release within 6 hours and show the Update button.
+
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rust toolchain
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+
+      - name: Test
+        run: cargo test --release --locked
+
+      - name: Build
+        run: cargo build --release --locked
+
+      - name: Version
+        id: ver
+        shell: pwsh
+        run: |
+          $v = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+          if ($env:GITHUB_REF -like 'refs/tags/v*' -and $env:GITHUB_REF_NAME -ne "v$v") {
+            throw "Tag $env:GITHUB_REF_NAME doesn't match Cargo.toml version $v"
+          }
+          "version=$v" >> $env:GITHUB_OUTPUT
+
+      - name: Check the icon is embedded
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          foreach ($exe in "target\release\peeg.exe", "target\release\peeg-tool.exe") {
+            $info = (Get-Item $exe).VersionInfo
+            if ($info.ProductName -ne "Peeg Browser") { throw "$exe has no version info: the resource step failed" }
+            "$exe  $($info.ProductName) $($info.FileVersion)"
+          }
+
+      - name: Installer
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress; }
+          & $iscc /Qp "/DAppVersion=${{ steps.ver.outputs.version }}" installer\peeg.iss
+          if ($LASTEXITCODE) { throw "Inno Setup failed" }
+
+      - name: Checksums
+        shell: pwsh
+        run: |
+          Set-Location installer\Output
+          Get-ChildItem *.exe | ForEach-Object { "{0}  {1}" -f (Get-FileHash $_ -Algorithm SHA256).Hash.ToLower(), $_.Name } |
+            Set-Content -Encoding ascii SHA256SUMS.txt
+          Get-Content SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PeegBrowser-${{ steps.ver.outputs.version }}
+          path: installer/Output/*
+
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create $env:GITHUB_REF_NAME (Get-ChildItem installer\Output\*).FullName `
+            --title "Peeg Browser ${{ steps.ver.outputs.version }}" --generate-notes

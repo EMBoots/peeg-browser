@@ -1,0 +1,186 @@
+//! Shared code for the Peeg Browser launcher (`peeg`) and Peeg Tool (`peeg-tool`).
+//!
+//! Program folder (installed to `%LOCALAPPDATA%\Programs\Peeg Browser` by the installer):
+//!
+//! ```text
+//! Peeg Browser.exe   launcher
+//! Peeg Tool.exe      engine / update / import tool
+//! engine\            Firefox engine (downloaded from Mozilla) plus Peeg's config
+//! peeg\              theme stylesheet, icons, version.txt
+//! ```
+//!
+//! Data folder (`%APPDATA%\Peeg Browser`, or the program folder itself in portable mode):
+//!
+//! ```text
+//! peeg.ini           which profile to use
+//! profile\           Peeg's own profile
+//! updates\           update downloads and state.json (read by the Update button)
+//! ```
+
+pub mod engine;
+pub mod net;
+pub mod profiles;
+pub mod update;
+
+use std::env;
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+pub const REPO: &str = "EMBoots/peeg-browser";
+
+pub const POLICIES: &str = include_str!("../assets/policies.json");
+pub const AUTOCONFIG: &str = include_str!("../assets/autoconfig.js");
+pub const PEEG_CFG: &str = include_str!("../assets/peeg.cfg");
+pub const CHROME_CSS: &str = include_str!("../assets/peeg-chrome.css");
+pub const ICON: &[u8] = include_bytes!("../assets/peeg.ico");
+pub const LOGO: &[u8] = include_bytes!("../assets/peeg-logo.png");
+
+pub type Result<T> = std::result::Result<T, String>;
+
+pub fn ctx<T>(r: io::Result<T>, what: impl FnOnce() -> String) -> Result<T> {
+    r.map_err(|e| format!("{}: {e}", what()))
+}
+
+// ------------------------------------------------------------------ layout and settings
+
+pub struct Layout {
+    /// Program folder: the executables, engine\ and peeg\.
+    pub root: PathBuf,
+    /// Data folder: peeg.ini, profile\, updates\.
+    pub data: PathBuf,
+}
+
+impl Layout {
+    pub fn from_exe() -> Result<Self> {
+        let exe = ctx(env::current_exe(), || "can't find own location".into())?;
+        let root = exe.parent().ok_or("executable has no folder")?.to_path_buf();
+        Ok(Self::at(root))
+    }
+
+    pub fn at(root: PathBuf) -> Self {
+        let data = if let Some(d) = env::var_os("PEEG_DATA_DIR") {
+            PathBuf::from(d)
+        } else if root.join("portable").exists() || root.join("profile").is_dir() {
+            root.clone()
+        } else {
+            env::var_os("APPDATA").map(|a| Path::new(&a).join("Peeg Browser")).unwrap_or_else(|| root.clone())
+        };
+        Layout { root, data }
+    }
+
+    pub fn engine(&self) -> PathBuf { self.root.join("engine") }
+    pub fn firefox_exe(&self) -> PathBuf { self.engine().join("firefox.exe") }
+    pub fn peeg_dir(&self) -> PathBuf { self.root.join("peeg") }
+    pub fn launcher_exe(&self) -> PathBuf { self.root.join("Peeg Browser.exe") }
+    pub fn tool_exe(&self) -> PathBuf { self.root.join("Peeg Tool.exe") }
+    pub fn own_profile(&self) -> PathBuf { self.data.join("profile") }
+    pub fn config_file(&self) -> PathBuf { self.data.join("peeg.ini") }
+    pub fn updates_dir(&self) -> PathBuf { self.data.join("updates") }
+
+    /// The profile Peeg starts with: `profile=` in peeg.ini, or Peeg's own `profile` folder.
+    pub fn profile(&self) -> PathBuf {
+        let text = fs::read_to_string(self.config_file()).unwrap_or_default();
+        for line in text.lines() {
+            if let Some(v) = line.trim().strip_prefix("profile=") {
+                let v = v.trim();
+                if !v.is_empty() {
+                    let p = PathBuf::from(v);
+                    return if p.is_absolute() { p } else { self.data.join(p) };
+                }
+            }
+        }
+        self.own_profile()
+    }
+
+    pub fn uses_own_profile(&self) -> bool {
+        same_path(&self.profile(), &self.own_profile())
+    }
+
+    /// Point Peeg at another profile folder, or back at its own with `None`.
+    pub fn set_profile(&self, p: Option<&Path>) -> Result<()> {
+        let value = match p {
+            Some(p) => p.display().to_string(),
+            None => "profile".to_string(),
+        };
+        let text = format!(
+            "# Peeg Browser settings. Change with \"Peeg Tool.exe\", or edit by hand.\n\
+             # profile = the Firefox profile folder Peeg uses (relative paths are inside this folder)\n\
+             profile={value}\n"
+        );
+        ctx(fs::create_dir_all(&self.data), || "can't create the data folder".into())?;
+        ctx(fs::write(self.config_file(), text), || "can't write peeg.ini".into())
+    }
+}
+
+pub fn same_path(a: &Path, b: &Path) -> bool {
+    match (a.canonicalize(), b.canonicalize()) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => a.to_string_lossy().eq_ignore_ascii_case(&b.to_string_lossy()),
+    }
+}
+
+pub fn copy_dir(src: &Path, dst: &Path) -> io::Result<u64> {
+    fs::create_dir_all(dst)?;
+    let mut bytes = 0;
+    for entry in fs::read_dir(src)? {
+        let entry = entry?;
+        let to = dst.join(entry.file_name());
+        if entry.file_type()?.is_dir() {
+            bytes += copy_dir(&entry.path(), &to)?;
+        } else {
+            bytes += fs::copy(entry.path(), &to)?;
+        }
+    }
+    Ok(bytes)
+}
+
+/// Compare dotted versions like "162.0.1" (suffixes such as "b3" or "esr" are ignored).
+pub fn version_newer(a: &str, b: &str) -> bool {
+    let parse = |s: &str| -> Vec<u64> {
+        s.trim_start_matches('v')
+            .split('.')
+            .map(|p| p.chars().take_while(|c| c.is_ascii_digit()).collect::<String>().parse().unwrap_or(0))
+            .collect()
+    };
+    parse(a) > parse(b)
+}
+
+// ------------------------------------------------------------------ Peeg's files inside the engine
+
+fn write_if_changed(path: &Path, data: &[u8]) -> Result<bool> {
+    if fs::read(path).map(|d| d == data).unwrap_or(false) {
+        return Ok(false);
+    }
+    if let Some(dir) = path.parent() {
+        ctx(fs::create_dir_all(dir), || format!("can't create {}", dir.display()))?;
+    }
+    ctx(fs::write(path, data), || format!("can't write {}", path.display()))?;
+    Ok(true)
+}
+
+/// Write Peeg's config, policies, theme and icons into place. Cheap when nothing changed,
+/// so the launcher runs it every time.
+pub fn apply_peeg_files(layout: &Layout) -> Result<usize> {
+    let e = layout.engine();
+    let p = layout.peeg_dir();
+    let files: [(PathBuf, &[u8]); 9] = [
+        (e.join("defaults").join("pref").join("autoconfig.js"), AUTOCONFIG.as_bytes()),
+        (e.join("peeg.cfg"), PEEG_CFG.as_bytes()),
+        (e.join("distribution").join("policies.json"), POLICIES.as_bytes()),
+        (e.join("browser").join("chrome").join("icons").join("default").join("main-window.ico"), ICON),
+        (e.join("chrome").join("icons").join("default").join("main-window.ico"), ICON),
+        (p.join("peeg-chrome.css"), CHROME_CSS.as_bytes()),
+        (p.join("peeg-logo.png"), LOGO),
+        (p.join("peeg.ico"), ICON),
+        (p.join("version.txt"), VERSION.as_bytes()),
+    ];
+    let mut n = 0;
+    for (path, data) in files {
+        if write_if_changed(&path, data)? {
+            n += 1;
+        }
+    }
+    Ok(n)
+}

@@ -1,0 +1,38 @@
+[package]
+name = "peeg-browser"
+version = "0.1.0"
+edition = "2021"
+description = "Peeg Browser: a lean, Peeg-styled Firefox for Windows, with a Rust launcher, updater and profile tools"
+repository = "https://github.com/EMBoots/peeg-browser"
+build = "build.rs"
+
+[dependencies]
+sha2 = "0.10"
+# Windows' own HTTP client (WinHTTP) and signature check (WinVerifyTrust).
+windows-sys = { version = "0.59", features = [
+  "Win32_Foundation",
+  "Win32_Networking_WinHttp",
+  "Win32_Security_Cryptography",
+  "Win32_Security_Cryptography_Catalog",
+  "Win32_Security_Cryptography_Sip",
+  "Win32_Security_WinTrust",
+] }
+
+[lib]
+name = "peeg"
+path = "src/lib.rs"
+
+[[bin]]
+name = "peeg"
+path = "src/bin/peeg.rs"
+
+[[bin]]
+name = "peeg-tool"
+path = "src/bin/peeg_tool.rs"
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true
+panic = "abort"
+codegen-units = 1

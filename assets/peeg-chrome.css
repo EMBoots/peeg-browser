@@ -1,0 +1,296 @@
+/* Peeg Browser: the browser window, in Peeg's design language.
+   Registered as a user sheet for every document, so all rules are scoped to the browser window. */
+
+@-moz-document url("chrome://browser/content/browser.xhtml") {
+
+/* ------------------------------------------------------------ tokens (dark, the default) */
+:root {
+  --peeg-gap: #161616;
+  --peeg-hdr: #262626;
+  --peeg-area: #2b2b2b;
+  --peeg-sub: #232323;
+  --peeg-pop: #1f1f1f;
+  --peeg-pop-b: #3a3a3a;
+  --peeg-hover: #303030;
+  --peeg-widget: #4a4a4a;
+  --peeg-widget-h: #575757;
+  --peeg-field: #1f1f1f;
+  --peeg-field-b: #3d3d3d;
+  --peeg-chip: #2a2a2a;
+  --peeg-line: #3c3c3c;
+  --peeg-line-d: #1d1d1d;
+  --peeg-text: #e1e1e1;
+  --peeg-text2: #b4b4b4;
+  --peeg-text3: #858585;
+  --peeg-dim: #5a5a5a;
+  --peeg-blue: #4772b3;
+  --peeg-blue-h: #5683c7;
+  --peeg-sel-row: #334d80;
+  --peeg-sel-text: #ffffff;
+  --peeg-yellow: #ffcd05;
+  --peeg-shadow: rgba(0, 0, 0, .6);
+  --peeg-font: Inter, "Segoe UI", system-ui, sans-serif;
+  --peeg-mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    --peeg-gap: #c2c4c8;
+    --peeg-hdr: #e4e5e8;
+    --peeg-area: #f6f6f7;
+    --peeg-sub: #ebecef;
+    --peeg-pop: #ffffff;
+    --peeg-pop-b: #c9ccd2;
+    --peeg-hover: #e8ecf2;
+    --peeg-widget: #e1e2e5;
+    --peeg-widget-h: #d3d5d9;
+    --peeg-field: #ffffff;
+    --peeg-field-b: #c3c6cc;
+    --peeg-chip: #eef0f3;
+    --peeg-line: #d9dbdf;
+    --peeg-line-d: #c6c8cd;
+    --peeg-text: #1d1f23;
+    --peeg-text2: #4b4f57;
+    --peeg-text3: #7c818a;
+    --peeg-dim: #a3a7ae;
+    --peeg-blue: #3f6fbf;
+    --peeg-blue-h: #4d7dcd;
+    --peeg-sel-row: #cddcf5;
+    --peeg-sel-text: #10223f;
+    --peeg-yellow: #e0b400;
+    --peeg-shadow: rgba(30, 35, 45, .18);
+  }
+}
+
+/* ------------------------------------------------------------ map onto the engine's own colour variables */
+:root {
+  --toolbox-bgcolor: var(--peeg-sub) !important;
+  --toolbox-bgcolor-inactive: var(--peeg-sub) !important;
+  --toolbox-textcolor: var(--peeg-text2) !important;
+  --toolbox-textcolor-inactive: var(--peeg-text3) !important;
+  --lwt-accent-color: var(--peeg-sub) !important;
+  --lwt-accent-color-inactive: var(--peeg-sub) !important;
+  --lwt-text-color: var(--peeg-text2) !important;
+  --toolbar-bgcolor: var(--peeg-hdr) !important;
+  --toolbar-color: var(--peeg-text) !important;
+  --toolbar-field-background-color: var(--peeg-field) !important;
+  --toolbar-field-focus-background-color: var(--peeg-field) !important;
+  --toolbar-field-color: var(--peeg-text) !important;
+  --toolbar-field-focus-color: var(--peeg-text) !important;
+  --toolbar-field-border-color: var(--peeg-field-b) !important;
+  --toolbar-field-focus-border-color: var(--peeg-blue) !important;
+  --urlbar-box-bgcolor: var(--peeg-widget) !important;
+  --urlbar-box-hover-bgcolor: var(--peeg-widget-h) !important;
+  --urlbar-box-text-color: var(--peeg-text) !important;
+  --tab-selected-bgcolor: var(--peeg-hdr) !important;
+  --tab-selected-textcolor: var(--peeg-text) !important;
+  --tab-hover-background-color: var(--peeg-hover) !important;
+  --tab-border-radius: 4px !important;
+  --tab-min-height: 28px !important;
+  --tab-block-margin: 0 !important;
+  --tabpanel-background-color: var(--peeg-area) !important;
+  --chrome-content-separator-color: var(--peeg-line-d) !important;
+  --toolbarbutton-border-radius: 3px !important;
+  --toolbarbutton-hover-background: var(--peeg-widget) !important;
+  --toolbarbutton-active-background: var(--peeg-widget-h) !important;
+  --toolbarbutton-icon-fill-attention: var(--peeg-yellow) !important;
+  --toolbarseparator-color: var(--peeg-line) !important;
+  --arrowpanel-background: var(--peeg-pop) !important;
+  --arrowpanel-color: var(--peeg-text) !important;
+  --arrowpanel-border-color: var(--peeg-pop-b) !important;
+  --arrowpanel-border-radius: 5px !important;
+  --arrowpanel-dimmed: var(--peeg-hover) !important;
+  --arrowpanel-dimmed-further: var(--peeg-widget) !important;
+  --panel-background: var(--peeg-pop) !important;
+  --panel-color: var(--peeg-text) !important;
+  --panel-border-color: var(--peeg-pop-b) !important;
+  --panel-border-radius: 5px !important;
+  --panel-item-hover-bgcolor: var(--peeg-hover) !important;
+  --panel-separator-color: var(--peeg-line) !important;
+  --menu-background-color: var(--peeg-pop) !important;
+  --menu-color: var(--peeg-text) !important;
+  --menu-border-color: var(--peeg-pop-b) !important;
+  --menuitem-hover-background-color: var(--peeg-blue) !important;
+  --menuitem-hover-color: #ffffff !important;
+  --menu-disabled-color: var(--peeg-dim) !important;
+  --urlbarView-highlight-background: var(--peeg-blue) !important;
+  --urlbarView-highlight-color: #ffffff !important;
+  --urlbarView-hover-background: var(--peeg-hover) !important;
+  --urlbarView-separator-color: var(--peeg-line) !important;
+  --autocomplete-popup-highlight-background: var(--peeg-blue) !important;
+  --autocomplete-popup-highlight-color: #ffffff !important;
+  --sidebar-background-color: var(--peeg-sub) !important;
+  --sidebar-text-color: var(--peeg-text) !important;
+  --sidebar-border-color: var(--peeg-line-d) !important;
+  --focus-outline-color: var(--peeg-blue) !important;
+  --button-background-color: var(--peeg-widget) !important;
+  --button-background-color-hover: var(--peeg-widget-h) !important;
+  --button-background-color-primary: var(--peeg-blue) !important;
+  --button-background-color-primary-hover: var(--peeg-blue-h) !important;
+  --color-accent-primary: var(--peeg-blue) !important;
+  --color-accent-primary-hover: var(--peeg-blue-h) !important;
+  --input-bgcolor: var(--peeg-field) !important;
+  --input-border-color: var(--peeg-field-b) !important;
+  accent-color: var(--peeg-blue) !important;
+  font-family: var(--peeg-font) !important;
+  font-size: 12px !important;
+}
+
+/* ------------------------------------------------------------ window frame and toolbars */
+#navigator-toolbox {
+  background: var(--peeg-sub) !important;
+  border-bottom: 1px solid var(--peeg-line-d) !important;
+}
+#TabsToolbar {
+  background: var(--peeg-sub) !important;
+  color: var(--peeg-text2) !important;
+}
+#nav-bar, #PersonalToolbar {
+  background: var(--peeg-hdr) !important;
+  color: var(--peeg-text) !important;
+  border-top: 0 !important;
+  box-shadow: none !important;
+}
+#nav-bar { padding-block: 2px !important; }
+#PersonalToolbar { border-top: 1px solid var(--peeg-line) !important; font-size: 11.5px !important; }
+#PersonalToolbar toolbarbutton.bookmark-item { border-radius: 3px !important; padding: 1px 6px !important; }
+
+/* ------------------------------------------------------------ tabs: flat, square-ish, Peeg doc-tab style */
+.tabbrowser-tab {
+  padding-inline: 1px !important;
+  max-width: 220px !important;
+  font-size: 11.5px !important;
+}
+.tabbrowser-tab[pinned] { max-width: none !important; }
+.tab-background {
+  margin-block: 0 !important;
+  border-radius: 4px 4px 0 0 !important;
+  box-shadow: none !important;
+  outline: none !important;
+  background: transparent !important;
+}
+.tabbrowser-tab:hover > .tab-stack > .tab-background:not([selected]) {
+  background: var(--peeg-hover) !important;
+}
+.tab-background:is([selected], [multiselected]) {
+  background: var(--peeg-hdr) !important;
+  box-shadow: inset 0 2px 0 var(--peeg-yellow) !important;
+}
+.tabbrowser-tab:is([selected], [visuallyselected]) .tab-label { color: var(--peeg-text) !important; }
+.tabbrowser-tab:not([selected], [visuallyselected]) .tab-label { color: var(--peeg-text2) !important; }
+/* sleeping (unloaded) tabs are dimmed, like Peeg's hidden items */
+.tabbrowser-tab[pending] .tab-label,
+.tabbrowser-tab:not([linkedpanel]) .tab-label { color: var(--peeg-text3) !important; font-style: italic; }
+.tabbrowser-tab:is([pending], :not([linkedpanel])) .tab-icon-image { opacity: .55 !important; }
+.tab-close-button { border-radius: 3px !important; }
+.tab-close-button:hover { background: var(--peeg-widget) !important; }
+
+/* ------------------------------------------------------------ address bar: Peeg's pill search box */
+#urlbar-background {
+  background: var(--peeg-field) !important;
+  border: 1px solid var(--peeg-field-b) !important;
+  border-radius: 10px !important;
+  box-shadow: none !important;
+  outline: none !important;
+}
+#urlbar:is([focused], [open]) > #urlbar-background {
+  border-color: var(--peeg-blue) !important;
+  outline: none !important;
+}
+#urlbar[open] > #urlbar-background {
+  background: var(--peeg-pop) !important;
+  border-radius: 6px !important;
+  box-shadow: 0 10px 30px var(--peeg-shadow) !important;
+}
+#urlbar-input { font-size: 12px !important; }
+#urlbar .urlbarView-row[selected] .urlbarView-row-inner { color: #fff !important; }
+#identity-box, #tracking-protection-icon-container { border-radius: 8px !important; }
+#urlbar-search-mode-indicator, #searchmode-switcher { border-radius: 8px !important; }
+
+/* ------------------------------------------------------------ buttons, menus, panels */
+toolbarbutton { --toolbarbutton-outer-padding: 1px !important; }
+.toolbarbutton-1 > .toolbarbutton-icon,
+.toolbarbutton-1 > .toolbarbutton-badge-stack { border-radius: 3px !important; }
+menupopup, panel { --panel-shadow: 0 10px 30px var(--peeg-shadow) !important; }
+menupopup menuitem, menupopup menu { border-radius: 3px !important; font-size: 12px !important; }
+menupopup menuitem[_moz-menuactive], menupopup menu[_moz-menuactive] {
+  background-color: var(--peeg-blue) !important;
+  color: #fff !important;
+}
+.subviewbutton { border-radius: 3px !important; font-size: 12px !important; }
+.subviewbutton:not([disabled]):hover { background: var(--peeg-blue) !important; color: #fff !important; }
+.urlbarView-row[selected] > .urlbarView-row-inner { background: var(--peeg-blue) !important; color: #fff !important; border-radius: 3px !important; }
+
+/* ------------------------------------------------------------ content area, sidebar, find bar */
+#tabbrowser-tabpanels, #browser, #appcontent { background: var(--peeg-area) !important; }
+#sidebar-box, #sidebar-main, #sidebar-header { background: var(--peeg-sub) !important; color: var(--peeg-text) !important; }
+#sidebar-splitter { border-color: var(--peeg-gap) !important; background: var(--peeg-gap) !important; width: 4px !important; }
+findbar { background: var(--peeg-hdr) !important; border-top: 1px solid var(--peeg-line-d) !important; font-size: 11.5px !important; }
+.findbar-textbox { border-radius: 3px !important; background: var(--peeg-field) !important; border: 1px solid var(--peeg-field-b) !important; }
+
+/* ------------------------------------------------------------ Peeg status bar */
+#peeg-statusbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 22px;
+  min-height: 22px;
+  padding: 0 6px 0 8px;
+  background: var(--peeg-hdr);
+  border-top: 1px solid var(--peeg-gap);
+  color: var(--peeg-text3);
+  font: 11px/1 var(--peeg-font);
+  user-select: none;
+}
+:root:is([inFullscreen], [inDOMFullscreen], [chromehidden~="status"]) #peeg-statusbar { display: none; }
+#peeg-sb-logo { width: 14px; height: 14px; }
+#peeg-sb-tabs { color: var(--peeg-text2); }
+.peeg-sb-spring { flex: 1; }
+.peeg-mono { font-family: var(--peeg-mono); font-variant-numeric: tabular-nums; }
+.peeg-sb-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 18px;
+  margin: 0;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--peeg-text2);
+  font: inherit;
+  cursor: default;
+}
+.peeg-sb-btn:hover { background: var(--peeg-widget); color: var(--peeg-text); }
+.peeg-sb-btn:active { background: var(--peeg-widget-h); }
+.peeg-ic {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  background-color: currentColor;
+  mask-repeat: no-repeat;
+  mask-position: center;
+  mask-size: 12px 12px;
+}
+/* line icons in Peeg's style: 24-unit, stroke 1.7, round caps */
+#peeg-sb-sleep .peeg-ic { mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z'/%3E%3C/svg%3E"); }
+#peeg-sb-mem .peeg-ic { mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='7' width='18' height='10' rx='1.5'/%3E%3Cpath d='M7 17v3M12 17v3M17 17v3M7 10.5v3M11 10.5v3M15 10.5v3'/%3E%3C/svg%3E"); }
+#peeg-sb-mem { color: var(--peeg-text); }
+#peeg-sb-logo { cursor: pointer; }
+/* Update button: Peeg yellow when there's something to do, like Firefox's green update badge */
+#peeg-sb-update[hidden] { display: none; }
+#peeg-sb-update .peeg-ic { mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.1' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4v11M7 10.5l5 5 5-5M5 20h14'/%3E%3C/svg%3E"); }
+#peeg-sb-update:is([state="available"], [state="ready"]) {
+  background: var(--peeg-yellow);
+  color: #1d1f23;
+  font-weight: 600;
+}
+#peeg-sb-update:is([state="available"], [state="ready"]):hover { filter: brightness(1.08); }
+#peeg-sb-update[state="busy"] { color: var(--peeg-text); pointer-events: none; }
+#peeg-sb-update[state="busy"] .peeg-ic { animation: peeg-pulse 1.2s ease-in-out infinite; }
+#peeg-sb-update[state="error"] { color: #e0524a; }
+@keyframes peeg-pulse { 50% { opacity: .35; } }
+#peeg-sb-theme .peeg-ic { mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='8'/%3E%3Cpath d='M12 4a8 8 0 0 1 0 16z' fill='black'/%3E%3C/svg%3E"); }
+
+}

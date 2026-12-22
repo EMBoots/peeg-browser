@@ -1,0 +1,161 @@
+# Peeg Browser
+
+A lean Firefox for Windows in Peeg's design language. It has a small Rust launcher and a
+tool for updates and for bringing over your Firefox data.
+
+It's real Firefox underneath, so every site works, full uBlock Origin works, and Bitwarden
+works. Peeg removes the extras, limits how many background processes Firefox starts, puts idle
+tabs to sleep, and restyles the window to match Peeg.
+
+## Installing
+
+Download `PeegBrowser-<version>-setup.exe` from the
+[latest release](https://github.com/EMBoots/peeg-browser/releases/latest) and run it. It
+installs for your Windows user only (no admin needed) into
+`%LOCALAPPDATA%\Programs\Peeg Browser`, adds a Start menu shortcut and an optional desktop
+shortcut, and registers Peeg as a browser you can pick in **Settings → Default apps**.
+
+During setup the installer downloads the Firefox engine straight from Mozilla. Peeg checks
+Mozilla's signature and published checksum before using it. If the download fails, Peeg copies
+the engine from your installed Firefox instead.
+
+| | |
+|---|---|
+| **Peeg Browser** | The browser. |
+| **Peeg Tool** | Double-click it for a menu: check for updates, import from Firefox, use an existing Firefox profile, repair. |
+
+Your installed Firefox and its profiles are never changed. Uninstalling asks whether to also
+delete your Peeg data (bookmarks, passwords, open tabs).
+
+### Bringing over your Firefox stuff
+
+Close Firefox first, then open **Peeg Tool** and pick one:
+
+1. **Import (copy).** Copies your bookmarks, history, saved passwords, cookies (so you stay
+   signed in), form data, site permissions, search engines and open tabs into Peeg's own
+   profile. Firefox and Peeg stay separate after that. Recommended.
+2. **Use an existing profile directly.** Peeg opens your Firefox profile as it is, with no
+   copy. Everything is shared live, but Firefox and Peeg can't both be open at once.
+
+Extensions aren't copied. uBlock Origin and Bitwarden install themselves; sign in to
+Bitwarden once. For Vaultwarden, choose "Self-hosted" on Bitwarden's sign-in screen and enter
+your server's URL.
+
+## What's different from stock Firefox
+
+**Memory.** Measured on the same 6 sites (Wikipedia, GitHub, The Verge, CNN, Reddit, YouTube):
+
+| | processes | committed | resident |
+|---|---|---|---|
+| Stock Firefox, no extensions | 61 | 3.6 GB | 1.0 GB |
+| Peeg, with uBlock Origin and Bitwarden | 17 | 2.4 GB | 0.75 GB |
+| Peeg, after "Sleep tabs" | 9 | 1.0 GB | 0.32 GB |
+
+The savings come from:
+- 4 content processes instead of 8, and 1 process per site instead of up to 4. Site isolation
+  stays on.
+- No spare process kept warm in the background, and no hidden preloaded new-tab page.
+- Smaller Back/Forward and memory caches.
+- Restored tabs load only when you click them.
+- uBlock Origin, because ads and trackers are the heaviest part of most pages.
+- **Tab sleeping:** background tabs sleep after 15 minutes, or right away with the status bar
+  button. Sleeping tabs show dimmed and in italics and reload when clicked. Pinned tabs, tabs
+  playing sound, and tabs sharing your camera or microphone never sleep.
+
+**Removed.** Telemetry, studies, sponsored suggestions and shortcuts, the AI chatbot and other
+AI features, Firefox View, product promos, "recommended extensions", the default browser nag,
+and the welcome and terms screens. New tabs are blank.
+
+**Look.** Peeg's colours are used throughout:
+- Dark greys #161616 / #232323 / #262626 / #2b2b2b.
+- Peeg yellow (#ffcd05) line on the active tab.
+- Blue (#4772b3) for selections and menus.
+- Flat 28px tabs, a pill-shaped address bar, and small 3–5px corners.
+
+There's also a Peeg status bar showing tab count, sleeping tabs, RAM and updates. Click RAM to
+see each tab's memory. The half-circle button switches between dark and light.
+
+### Settings
+
+All of them are in `about:config`, and changes stick:
+
+| setting | default | |
+|---|---|---|
+| `peeg.tabs.sleepAfterMinutes` | 15 | 0 turns tab sleeping off |
+| `peeg.statusbar.enabled` | true | |
+| `peeg.update.autoCheck` | true | check for updates at start and every 6 hours |
+| `dom.ipc.processCount` | 4 | lower = less RAM, higher = more parallel |
+| `browser.startup.page` | 3 | 3 = reopen last session, 1 = blank page |
+| `signon.rememberSignons` | false | Firefox's password saving (Bitwarden does this) |
+
+## Updates
+
+Updates work like Firefox's. Peeg checks shortly after it starts and then every 6 hours. When
+there's an update, a yellow **Update** button appears in the status bar:
+
+1. Click **Update**. It downloads in the background while you keep browsing (**Updating 42%**).
+2. Click **Restart to update**. Peeg closes, installs the update, and reopens with your tabs.
+
+If you close Peeg instead, the update is installed the next time you start it.
+
+Two things update:
+- **The Firefox engine** (security fixes), downloaded from Mozilla and checked against
+  Mozilla's code signature and SHA-512 checksums. Firefox's own updater is turned off so the
+  two don't fight.
+- **Peeg itself** (theme, settings, launcher), downloaded from this repo's GitHub releases and
+  checked against the release's `SHA256SUMS.txt`.
+
+Click the Peeg logo in the status bar to check right away, or run **Peeg Tool** and choose
+**1) Check for updates**.
+
+### Publishing a Peeg release
+
+Bump `version` in `Cargo.toml`, commit and push, then tag:
+
+```
+git tag v0.2.0
+git push origin v0.2.0
+```
+
+GitHub Actions builds the exes and the installer and publishes the release. Every Peeg install
+offers it within 6 hours.
+
+## Folder layout
+
+```
+%LOCALAPPDATA%\Programs\Peeg Browser\    the program (replaced by updates)
+  Peeg Browser.exe   launcher (Rust)
+  Peeg Tool.exe      updates, import, repair (Rust)
+  engine\            Firefox engine + Peeg config:
+                       peeg.cfg                    memory settings, tab sleeping, status bar, update button
+                       defaults\pref\autoconfig.js
+                       distribution\policies.json  installs uBlock Origin + Bitwarden, removes extras
+  peeg\              theme (peeg-chrome.css) and icons
+
+%APPDATA%\Peeg Browser\                   your data (kept by updates)
+  peeg.ini           which profile Peeg uses
+  profile\           Peeg's own profile
+  updates\           update downloads and status
+```
+
+**Portable mode:** put an empty file named `portable` next to `Peeg Browser.exe`, and the data
+lives in that folder instead.
+
+## Building
+
+Needs Rust (stable). With the MSVC build tools, the exes get Peeg's icon and version info. On
+the GNU toolchain they build without them.
+
+```
+cargo build --release
+iscc /DAppVersion=0.1.0 installer\peeg.iss
+```
+
+The theme and settings live in `assets\`. They're built into the exes and written into the
+engine at every start, so a rebuild is all it takes to change them.
+
+## Trademarks
+
+Peeg Browser runs on Mozilla Firefox but isn't made or endorsed by Mozilla. It doesn't
+redistribute Firefox: it downloads the official build from Mozilla onto your PC. Firefox is a
+trademark of the Mozilla Foundation.
