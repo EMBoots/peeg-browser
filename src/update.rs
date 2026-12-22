@@ -206,6 +206,7 @@ fn check_locked(layout: &Layout) -> Result<State> {
         s.peeg_installer = old.peeg_installer;
         s.engine_staged = old.engine_staged;
     } else {
+        clean_downloads(layout);
         s.phase = if s.peeg_update() || s.engine_update() { "available" } else { "uptodate" }.into();
     }
     s.save(layout);
@@ -371,7 +372,12 @@ pub fn finish_install(layout: &Layout) {
         };
         fresh.save(layout);
     }
-    // Downloaded installers are no longer needed (the running one may still be locked; next time).
+    // The running installer is still locked here; the next update check removes it.
+    clean_downloads(layout);
+}
+
+/// Remove downloaded installers and partial downloads.
+fn clean_downloads(layout: &Layout) {
     if let Ok(entries) = fs::read_dir(layout.updates_dir()) {
         for e in entries.flatten() {
             let name = e.file_name().to_string_lossy().to_lowercase();
