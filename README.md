@@ -76,6 +76,12 @@ AI features, Firefox View, product promos and nudges ("pin to taskbar", "set as 
 **Home page.** The home page and new tabs show a small **Welcome to Peeg** page. It's a static
 page built into Peeg: no scripts, nothing loaded from the web, and no extra process.
 
+**Send to Peeg.** The button right of the address bar sends the product page you're on to your
+[Peeg garage](https://github.com/EMBoots/fb-garage)'s shopping list. It fills in the name, price,
+picture, part number and link, and you pick the car and part. Peeg finds your garage's address
+from your open tabs or history the first time, or asks for it. Right-click the button to open
+your garage or change the address.
+
 **Look.** Peeg's colours are used throughout:
 - Dark greys #161616 / #232323 / #262626 / #2b2b2b.
 - Peeg yellow (#ffcd05) line on the active tab.
@@ -98,6 +104,8 @@ All of them are in `about:config`, and changes stick:
 | `peeg.update.autoCheck` | true | check for updates at start and every 6 hours |
 | `peeg.welcome.newTab` | true | false = blank new tabs (restart to apply) |
 | `browser.startup.homepage` | about:peeg | the Welcome page |
+| `peeg.send.enabled` | true | false = no "Send to Peeg" button (restart to apply) |
+| `peeg.garage.url` | empty | your Peeg garage's address; empty = find it, or ask |
 | `dom.ipc.processCount` | 4 | lower = less RAM, higher = more parallel |
 | `browser.startup.page` | 3 | 3 = reopen last session, 1 = blank page |
 | `signon.rememberSignons` | false | Firefox's password saving (Bitwarden does this) |

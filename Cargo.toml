@@ -1,6 +1,6 @@
 [package]
 name = "peeg-browser"
-version = "0.1.1"
+version = "0.1.2"
 edition = "2021"
 description = "Peeg Browser: a lean, Peeg-styled Firefox for Windows, with a Rust launcher, updater and profile tools"
 repository = "https://github.com/EMBoots/peeg-browser"

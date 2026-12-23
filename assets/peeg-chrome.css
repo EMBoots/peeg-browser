@@ -215,6 +215,19 @@ toolbarbutton { --toolbarbutton-outer-padding: 1px !important; }
 .toolbarbutton-1 > .toolbarbutton-icon,
 .toolbarbutton-1 > .toolbarbutton-badge-stack { border-radius: 3px !important; }
 
+/* "Send to Peeg": logo + label, in the empty space right of the address bar */
+#peeg-send-button { align-items: center !important; flex-shrink: 0; }
+#peeg-send-button > .toolbarbutton-icon { width: 16px !important; height: 16px !important; padding: 0 !important; margin-inline: 7px 5px !important; background: none !important; }
+#peeg-send-button > .toolbarbutton-text {
+  display: flex !important; align-items: center; padding: 0 8px 0 0 !important; margin: 0 !important; background: none !important;
+  font: 500 12px var(--peeg-font) !important; color: var(--peeg-text) !important;
+}
+#peeg-send-button { height: 26px !important; margin: auto 4px !important; padding: 0 !important; border-radius: 4px !important; background: var(--peeg-widget) !important; }
+#peeg-send-button:not([disabled]):hover { background: var(--peeg-widget-h) !important; }
+#peeg-send-button[disabled] { opacity: .45; }
+:root[peeg-form] #nav-bar { display: none !important; }
+#peeg-send-button[state="added"] > .toolbarbutton-text { color: var(--peeg-green, #5fae5f) !important; }
+@media (max-width: 860px) { #peeg-send-button > .toolbarbutton-text { display: none !important; } #peeg-send-button > .toolbarbutton-icon { margin-inline: 6px !important; } }
 /* ------------------------------------------------------------ menus and panels: Peeg's .menupop / .mp-item
    Popup: --pop background, 1px --pop-b border, 5px corners, 3px inset, deep shadow.
    Rows: 4px 10px 4px 8px, 3px corners, blue with white text on hover, shortcuts faint at 10.5px.
