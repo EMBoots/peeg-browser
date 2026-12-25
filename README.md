@@ -152,6 +152,7 @@ offers it within 6 hours.
   Peeg Browser.exe   launcher (Rust)
   Peeg Tool.exe      updates, import, repair (Rust)
   engine\            Firefox engine + Peeg config:
+                       peeg.exe                    copy of firefox.exe with Peeg's name and icon, for Task Manager
                        peeg.cfg                    memory settings, tab sleeping, status bar, update button
                        defaults\pref\autoconfig.js
                        distribution\policies.json  installs uBlock Origin + Bitwarden, removes extras

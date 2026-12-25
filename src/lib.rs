@@ -17,6 +17,7 @@
 //! updates\           update downloads and state.json (read by the Update button)
 //! ```
 
+pub mod brand;
 pub mod engine;
 pub mod net;
 pub mod profiles;
@@ -88,6 +89,8 @@ impl Layout {
 
     pub fn engine(&self) -> PathBuf { self.root.join("engine") }
     pub fn firefox_exe(&self) -> PathBuf { self.engine().join("firefox.exe") }
+    /// The same program with Peeg's name and icon (see brand.rs). This is the one that runs.
+    pub fn peeg_exe(&self) -> PathBuf { self.engine().join("peeg.exe") }
     pub fn peeg_dir(&self) -> PathBuf { self.root.join("peeg") }
     pub fn launcher_exe(&self) -> PathBuf { self.root.join("Peeg Browser.exe") }
     pub fn tool_exe(&self) -> PathBuf { self.root.join("Peeg Tool.exe") }

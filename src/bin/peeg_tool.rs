@@ -353,6 +353,9 @@ fn repair(layout: &Layout) -> Result<()> {
         return engine_install(layout, None, false);
     }
     let n = apply_peeg_files(layout)?;
+    if let Err(e) = brand::apply(layout) {
+        println!("{e}");
+    }
     update::finish_install(layout);
     println!("Peeg files checked: {n} rewritten.");
     Ok(())

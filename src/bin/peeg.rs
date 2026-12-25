@@ -3,11 +3,12 @@
 #![windows_subsystem = "windows"]
 
 use peeg::profiles::{engine_running, profile_in_use};
-use peeg::{apply_peeg_files, link_args, update, update::State, Layout, Result};
+use peeg::{apply_peeg_files, brand, link_args, update, update::State, Layout, Result};
 use std::ffi::OsStr;
 use std::fs;
 use std::os::windows::ffi::OsStrExt;
 use std::os::windows::process::CommandExt;
+use std::path::PathBuf;
 use std::process::Command;
 use std::thread::sleep;
 use std::time::Duration;
@@ -83,6 +84,8 @@ fn run() -> Result<()> {
         }
     }
     apply_peeg_files(&layout)?;
+    // Not having Peeg's name in Task Manager is no reason not to start.
+    let _ = brand::apply(&layout);
 
     let profile = layout.profile();
     let own = layout.uses_own_profile();
@@ -110,19 +113,24 @@ fn run() -> Result<()> {
         }
     }
 
-    let mut cmd = Command::new(layout.firefox_exe());
-    cmd.arg("-profile").arg(&profile);
-    if !own {
-        // Peeg's engine and your Firefox can be a version apart for a day or two around
-        // updates; don't let that block opening the shared profile.
-        cmd.arg("-allow-downgrade");
-    }
-    cmd.args(&args)
-        .current_dir(layout.engine())
-        // Read by peeg.cfg: where updates and Peeg's own profile live.
-        .env("PEEG_DATA_DIR", &layout.data)
-        .env("PEEG_OWN_PROFILE", layout.own_profile())
-        .spawn()
+    let start = |program: PathBuf| {
+        let mut cmd = Command::new(program);
+        cmd.arg("-profile").arg(&profile);
+        if !own {
+            // Peeg's engine and your Firefox can be a version apart for a day or two around
+            // updates; don't let that block opening the shared profile.
+            cmd.arg("-allow-downgrade");
+        }
+        cmd.args(&args)
+            .current_dir(layout.engine())
+            // Read by peeg.cfg: where updates and Peeg's own profile live.
+            .env("PEEG_DATA_DIR", &layout.data)
+            .env("PEEG_OWN_PROFILE", layout.own_profile())
+            .spawn()
+    };
+    // Mozilla's own firefox.exe is the way out if Peeg's copy is missing or blocked.
+    start(layout.peeg_exe())
+        .or_else(|_| start(layout.firefox_exe()))
         .map_err(|e| format!("can't start the engine: {e}"))?;
     Ok(())
 }

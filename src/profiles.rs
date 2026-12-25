@@ -70,7 +70,7 @@ pub fn engine_running(engine_dir: &Path) -> bool {
     use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
     use windows_sys::Win32::System::Diagnostics::ToolHelp::*;
     use windows_sys::Win32::System::Threading::*;
-    let want = engine_dir.join("firefox.exe");
+    let want = ["peeg.exe", "firefox.exe"].map(|n| engine_dir.join(n));
     unsafe {
         let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
         if snap == INVALID_HANDLE_VALUE {
@@ -83,14 +83,14 @@ pub fn engine_running(engine_dir: &Path) -> bool {
         while ok && !found {
             let name_len = entry.szExeFile.iter().position(|&c| c == 0).unwrap_or(entry.szExeFile.len());
             let name = String::from_utf16_lossy(&entry.szExeFile[..name_len]);
-            if name.eq_ignore_ascii_case("firefox.exe") {
+            if want.iter().any(|w| w.ends_with(name.to_lowercase())) {
                 let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, entry.th32ProcessID);
                 if !h.is_null() {
                     let mut buf = [0u16; 1024];
                     let mut len = buf.len() as u32;
                     if QueryFullProcessImageNameW(h, PROCESS_NAME_WIN32, buf.as_mut_ptr(), &mut len) != 0 {
                         let path = PathBuf::from(std::ffi::OsString::from_wide(&buf[..len as usize]));
-                        found = same_path(&path, &want);
+                        found = want.iter().any(|w| same_path(&path, w));
                     }
                     CloseHandle(h);
                 }
