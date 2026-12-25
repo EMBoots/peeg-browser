@@ -234,8 +234,12 @@ toolbarbutton { --toolbarbutton-outer-padding: 1px !important; }
 /* ------------------------------------------------------------ menus and panels: Peeg's .menupop / .mp-item
    Popup: --pop background, 1px --pop-b border, 5px corners, 3px inset, deep shadow.
    Rows: 4px 10px 4px 8px, 3px corners, blue with white text on hover, shortcuts faint at 10.5px.
-   The engine sets its own popup colours on each panel, so the tokens are set there too. */
-panel, menupopup, tooltip {
+   The engine sets its own popup colours on each panel, so the tokens are set there too.
+   Left alone, because they have a look of their own: the middle-click scroll marker, and what belongs
+   to the page (dropdowns, date pickers, the text selection bubble). */
+panel:where(:not(.autoscroller, #DateTimePickerPanel, #selection-callout-panel)),
+menupopup:where(:not(#ContentSelectDropdown > *)),
+tooltip {
   /* the engine's popup.css draws ::part(content) from these */
   --panel-background-color: var(--peeg-pop) !important;
   --panel-text-color: var(--peeg-text) !important;
@@ -250,7 +254,7 @@ panel, menupopup, tooltip {
   color: var(--peeg-text) !important;
   font: 12px var(--peeg-font) !important;
 }
-menupopup { --panel-padding: 3px !important; }
+menupopup:where(:not(#ContentSelectDropdown > *)) { --panel-padding: 3px !important; }
 
 /* app menu, bookmarks, history, downloads, extensions: panel rows */
 panelview .panel-subview-body { padding: 3px !important; }
@@ -301,7 +305,7 @@ panelview toolbarseparator {
   height: 0 !important;
 }
 /* right-click menu separators: the engine draws the line in ::before; this is Peeg's spacing */
-menupopup menuseparator { padding: 3px 4px !important; margin: 0 !important; }
+menupopup:where(:not(#ContentSelectDropdown > *)) menuseparator { padding: 3px 4px !important; margin: 0 !important; }
 /* subview titles ("History", "Bookmarks"): small and quiet, like Peeg's menu headings */
 .panel-header { padding: 4px 6px !important; min-height: 28px !important; }
 .panel-header > h1 { font: 600 12px var(--peeg-font) !important; color: var(--peeg-text) !important; }
@@ -313,7 +317,7 @@ menupopup menuseparator { padding: 3px 4px !important; margin: 0 !important; }
 .panel-footer > button[default] { background: var(--peeg-blue) !important; color: #fff !important; }
 
 /* right-click and dropdown menus: Peeg's .mp-item */
-menupopup > :is(menuitem, menu, menucaption) {
+menupopup:where(:not(#ContentSelectDropdown > *)) > :is(menuitem, menu, menucaption) {
   appearance: none !important;
   margin: 0 !important;
   padding: 4px 10px 4px 8px !important;
@@ -323,20 +327,20 @@ menupopup > :is(menuitem, menu, menucaption) {
   background: transparent !important;
   font: 12px var(--peeg-font) !important;
 }
-menupopup > :is(menuitem, menu)[_moz-menuactive]:not([disabled]) {
+menupopup:where(:not(#ContentSelectDropdown > *)) > :is(menuitem, menu)[_moz-menuactive]:not([disabled]) {
   background: var(--peeg-blue) !important;
   color: #fff !important;
 }
-menupopup > :is(menuitem, menu)[disabled] { color: var(--peeg-dim) !important; }
-menupopup > menucaption { color: var(--peeg-text3) !important; font-size: 10.5px !important; padding-block: 4px 2px !important; }
-menupopup .menu-accel {
+menupopup:where(:not(#ContentSelectDropdown > *)) > :is(menuitem, menu)[disabled] { color: var(--peeg-dim) !important; }
+menupopup:where(:not(#ContentSelectDropdown > *)) > menucaption { color: var(--peeg-text3) !important; font-size: 10.5px !important; padding-block: 4px 2px !important; }
+menupopup:where(:not(#ContentSelectDropdown > *)) .menu-accel {
   color: var(--peeg-text3) !important;
   font-size: 10.5px !important;
   padding-inline-start: 18px !important;
 }
-menupopup > :is(menuitem, menu)[_moz-menuactive]:not([disabled]) .menu-accel { color: #dfe8f7 !important; }
-menupopup > menuitem[checked] > .menu-icon { fill: var(--peeg-yellow) !important; fill-opacity: 1 !important; }
-menupopup > menuitem[checked][_moz-menuactive]:not([disabled]) > .menu-icon { fill: #fff !important; }
+menupopup:where(:not(#ContentSelectDropdown > *)) > :is(menuitem, menu)[_moz-menuactive]:not([disabled]) .menu-accel { color: #dfe8f7 !important; }
+menupopup:where(:not(#ContentSelectDropdown > *)) > menuitem[checked] > .menu-icon { fill: var(--peeg-yellow) !important; fill-opacity: 1 !important; }
+menupopup:where(:not(#ContentSelectDropdown > *)) > menuitem[checked][_moz-menuactive]:not([disabled]) > .menu-icon { fill: #fff !important; }
 
 /* tooltips: a small Peeg pop */
 tooltip {
