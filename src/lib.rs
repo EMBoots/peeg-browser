@@ -23,6 +23,7 @@ pub mod profiles;
 pub mod update;
 
 use std::env;
+use std::ffi::OsString;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -98,7 +99,7 @@ impl Layout {
     fn profile_setting(&self) -> Option<String> {
         let text = fs::read_to_string(self.config_file()).unwrap_or_default();
         text.lines()
-            .filter_map(|l| l.trim().strip_prefix("profile=").map(|v| v.trim().to_string()))
+            .filter_map(|l| l.split_once('=').filter(|(k, _)| k.trim().eq_ignore_ascii_case("profile")).map(|(_, v)| v.trim().to_string()))
             .find(|v| !v.is_empty())
     }
 
@@ -153,6 +154,28 @@ impl Layout {
         );
         ctx(fs::create_dir_all(&self.data), || "can't create the data folder".into())?;
         ctx(fs::write(self.config_file(), text), || "can't write peeg.ini".into())
+    }
+}
+
+/// Arguments to pass on to the engine. Windows opens links with `-osint -url "<link>"`. The engine
+/// only accepts `-osint` when nothing else is on its command line, and Peeg always adds the
+/// profile, so its check is done here instead: exactly those three arguments and a link or file
+/// that can't be taken for an option. Anything else is refused, so a link another app didn't
+/// quote properly can't smuggle in options.
+pub fn link_args(args: Vec<OsString>) -> Result<Vec<OsString>> {
+    if !args.iter().any(|a| a.eq_ignore_ascii_case("-osint")) {
+        return Ok(args);
+    }
+    match args.as_slice() {
+        [osint, url, link]
+            if osint.eq_ignore_ascii_case("-osint")
+                && url.eq_ignore_ascii_case("-url")
+                && !link.is_empty()
+                && !link.to_string_lossy().starts_with(['-', '/']) =>
+        {
+            Ok(vec!["-url".into(), link.clone()])
+        }
+        _ => Err("That link couldn't be opened: the app that sent it passed it in a form Peeg Browser doesn't accept.".into()),
     }
 }
 
@@ -251,5 +274,16 @@ mod tests {
         assert!(!page.contains("{{"));
         assert!(page.contains("Welcome to <span>Peeg</span>"));
         assert!(!page.contains("<script"));
+    }
+
+    #[test]
+    fn links_from_windows() {
+        let v = |a: &[&str]| a.iter().map(OsString::from).collect::<Vec<_>>();
+        assert_eq!(link_args(v(&["-osint", "-url", "https://a.b/?q=1"])).unwrap(), v(&["-url", "https://a.b/?q=1"]));
+        assert_eq!(link_args(v(&["https://a.b"])).unwrap(), v(&["https://a.b"]));
+        assert_eq!(link_args(v(&[])).unwrap(), v(&[]));
+        for bad in [&["-osint", "-url", "x", "-profile", "y"][..], &["-osint", "-url", "-profile"], &["-osint"], &["-url", "x", "-osint"]] {
+            assert!(link_args(v(bad)).is_err(), "{bad:?}");
+        }
     }
 }

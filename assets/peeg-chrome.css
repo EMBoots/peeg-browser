@@ -28,6 +28,8 @@
   --peeg-sel-row: #334d80;
   --peeg-sel-text: #ffffff;
   --peeg-yellow: #ffcd05;
+  --peeg-on-yellow: #1d1f23; /* text on yellow */
+  --peeg-yellow-fill: #ffcd05; /* behind that text: Peeg yellow in both themes */
   --peeg-shadow: rgba(0, 0, 0, .6);
   --peeg-font: Inter, "Segoe UI", system-ui, sans-serif;
   --peeg-mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
@@ -62,63 +64,44 @@
   }
 }
 
-/* ------------------------------------------------------------ map onto the engine's own colour variables */
+/* ------------------------------------------------------------ map onto the engine's own colour variables
+   Names as of engine 162. The engine renames these now and then; one it no longer reads does nothing. */
 :root {
-  --toolbox-bgcolor: var(--peeg-sub) !important;
-  --toolbox-bgcolor-inactive: var(--peeg-sub) !important;
-  --toolbox-textcolor: var(--peeg-text2) !important;
-  --toolbox-textcolor-inactive: var(--peeg-text3) !important;
+  --toolbox-background-color: var(--peeg-sub) !important;
+  --toolbox-background-color-inactive: var(--peeg-sub) !important;
+  --toolbox-text-color: var(--peeg-text2) !important;
+  --toolbox-text-color-inactive: var(--peeg-text3) !important;
   --lwt-accent-color: var(--peeg-sub) !important;
   --lwt-accent-color-inactive: var(--peeg-sub) !important;
   --lwt-text-color: var(--peeg-text2) !important;
-  --toolbar-bgcolor: var(--peeg-hdr) !important;
-  --toolbar-color: var(--peeg-text) !important;
+  --toolbar-background-color: var(--peeg-hdr) !important;
+  --toolbar-text-color: var(--peeg-text) !important;
   --toolbar-field-background-color: var(--peeg-field) !important;
-  --toolbar-field-focus-background-color: var(--peeg-field) !important;
-  --toolbar-field-color: var(--peeg-text) !important;
-  --toolbar-field-focus-color: var(--peeg-text) !important;
+  --toolbar-field-background-color-focus: var(--peeg-pop) !important;
+  --toolbar-field-text-color: var(--peeg-text) !important;
+  --toolbar-field-text-color-focus: var(--peeg-text) !important;
   --toolbar-field-border-color: var(--peeg-field-b) !important;
-  --toolbar-field-focus-border-color: var(--peeg-blue) !important;
-  --urlbar-box-bgcolor: var(--peeg-widget) !important;
-  --urlbar-box-hover-bgcolor: var(--peeg-widget-h) !important;
-  --urlbar-box-text-color: var(--peeg-text) !important;
-  --tab-selected-bgcolor: var(--peeg-hdr) !important;
-  --tab-selected-textcolor: var(--peeg-text) !important;
-  --tab-hover-background-color: var(--peeg-hover) !important;
+  --toolbar-field-border-color-focus: var(--peeg-yellow) !important;
+  --tab-background-color-selected: var(--peeg-hdr) !important;
+  --tab-background-color-hover: var(--peeg-hover) !important;
+  --tab-text-color: var(--peeg-text2) !important;
+  --tab-text-color-selected: var(--peeg-text) !important;
   --tab-border-radius: 4px !important;
   --tab-min-height: 28px !important;
-  --tab-block-margin: 0 !important;
   --tabpanel-background-color: var(--peeg-area) !important;
   --chrome-content-separator-color: var(--peeg-line-d) !important;
   --toolbarbutton-border-radius: 3px !important;
   --toolbarbutton-hover-background: var(--peeg-widget) !important;
-  --toolbarbutton-active-background: var(--peeg-widget-h) !important;
+  --toolbarbutton-background-color-hover: var(--peeg-widget) !important;
+  --toolbarbutton-background-color-active: var(--peeg-widget-h) !important;
+  --toolbarbutton-icon-fill: var(--peeg-text) !important;
   --toolbarbutton-icon-fill-attention: var(--peeg-yellow) !important;
   --toolbarseparator-color: var(--peeg-line) !important;
-  --arrowpanel-background: var(--peeg-pop) !important;
-  --arrowpanel-color: var(--peeg-text) !important;
-  --arrowpanel-border-color: var(--peeg-pop-b) !important;
-  --arrowpanel-border-radius: 5px !important;
-  --arrowpanel-dimmed: var(--peeg-hover) !important;
-  --arrowpanel-dimmed-further: var(--peeg-widget) !important;
-  --panel-background: var(--peeg-pop) !important;
-  --panel-color: var(--peeg-text) !important;
+  --panel-background-color: var(--peeg-pop) !important;
+  --panel-text-color: var(--peeg-text) !important;
   --panel-border-color: var(--peeg-pop-b) !important;
   --panel-border-radius: 5px !important;
-  --panel-item-hover-bgcolor: var(--peeg-hover) !important;
   --panel-separator-color: var(--peeg-line) !important;
-  --menu-background-color: var(--peeg-pop) !important;
-  --menu-color: var(--peeg-text) !important;
-  --menu-border-color: var(--peeg-pop-b) !important;
-  --menuitem-hover-background-color: var(--peeg-blue) !important;
-  --menuitem-hover-color: #ffffff !important;
-  --menu-disabled-color: var(--peeg-dim) !important;
-  --urlbarView-highlight-background: var(--peeg-blue) !important;
-  --urlbarView-highlight-color: #ffffff !important;
-  --urlbarView-hover-background: var(--peeg-hover) !important;
-  --urlbarView-separator-color: var(--peeg-line) !important;
-  --autocomplete-popup-highlight-background: var(--peeg-blue) !important;
-  --autocomplete-popup-highlight-color: #ffffff !important;
   --sidebar-background-color: var(--peeg-sub) !important;
   --sidebar-text-color: var(--peeg-text) !important;
   --sidebar-border-color: var(--peeg-line-d) !important;
@@ -129,7 +112,7 @@
   --button-background-color-primary-hover: var(--peeg-blue-h) !important;
   --color-accent-primary: var(--peeg-blue) !important;
   --color-accent-primary-hover: var(--peeg-blue-h) !important;
-  --input-bgcolor: var(--peeg-field) !important;
+  --input-background-color: var(--peeg-field) !important;
   --input-border-color: var(--peeg-field-b) !important;
   accent-color: var(--peeg-blue) !important;
   font-family: var(--peeg-font) !important;
@@ -161,10 +144,10 @@
 /* ------------------------------------------------------------ tabs: flat, square-ish, Peeg doc-tab style */
 .tabbrowser-tab {
   padding-inline: 1px !important;
-  max-width: 220px !important;
   font-size: 11.5px !important;
 }
-.tabbrowser-tab[pinned] { max-width: none !important; }
+/* the width goes through the variable: a fixed max-width stops the open/close animation, and closed tabs linger for 3 s */
+#tabbrowser-tabs[orient="horizontal"] { --tab-max-width: 220px !important; }
 .tab-background {
   margin-block: 0 !important;
   border-radius: 4px 4px 0 0 !important;
@@ -188,27 +171,47 @@
 .tab-close-button { border-radius: 3px !important; }
 .tab-close-button:hover { background: var(--peeg-widget) !important; }
 
-/* ------------------------------------------------------------ address bar: Peeg's pill search box */
-#urlbar-background {
-  background: var(--peeg-field) !important;
-  border: 1px solid var(--peeg-field-b) !important;
-  border-radius: 10px !important;
-  box-shadow: none !important;
-  outline: none !important;
+/* ------------------------------------------------------------ address bar: Peeg's search box, yellow when you use it
+   The engine draws the box and the open results as two halves of one surface, sized from the
+   variables below, so the shape is set there and not on the elements. */
+:root {
+  --urlbar-border-radius: 8px !important;
+  --urlbarview-border-radius: 8px !important;
+  --urlbar-box-background-color: var(--peeg-chip) !important;
+  --urlbar-box-background-color-hover: var(--peeg-widget) !important;
+  --urlbar-box-background-color-active: var(--peeg-widget-h) !important;
+  --urlbar-box-background-color-focus: var(--peeg-chip) !important;
+  --urlbar-box-text-color: var(--peeg-text) !important;
+  --urlbarview-row-border-radius: 6px !important;
+  --urlbarview-padding: 4px !important;
+  --urlbarview-background-color-hover: var(--peeg-hover) !important;
+  --urlbarview-text-color-hover: var(--peeg-text) !important;
+  --urlbarview-background-color-selected: var(--peeg-yellow-fill) !important;
+  --urlbarview-text-color-selected: var(--peeg-on-yellow) !important;
+  --urlbarview-text-color-secondary: var(--peeg-text3) !important;
+  --urlbarview-text-color-action: var(--peeg-text2) !important;
+  --urlbarview-separator-color: var(--peeg-line) !important;
+  --urlbarview-result-button-selected-color: var(--peeg-on-yellow) !important;
+  --urlbarview-result-button-selected-background-color: rgba(0, 0, 0, .14) !important;
+  --urlbarview-result-button-hover-color: var(--peeg-text) !important;
+  --urlbarview-result-button-hover-background-color: var(--peeg-widget) !important;
 }
-#urlbar:is([focused], [open]) > #urlbar-background {
-  border-color: var(--peeg-blue) !important;
-  outline: none !important;
+.urlbar, #searchbar {
+  --chrome-box-shadow: var(--peeg-shadow) !important;
+  --urlbar-background-border-open: var(--urlbar-input-container-border-width) solid var(--peeg-pop-b) !important;
+  --urlbar-background-box-shadow-open: 0 8px 22px -4px var(--peeg-shadow) !important;
 }
-#urlbar[open] > #urlbar-background {
-  background: var(--peeg-pop) !important;
-  border-radius: 6px !important;
-  box-shadow: 0 10px 30px var(--peeg-shadow) !important;
+.urlbar-input { font-size: 12px !important; }
+.urlbar[focused] .urlbar-input { caret-color: var(--peeg-yellow) !important; }
+.urlbar-input::selection {
+  background-color: color-mix(in srgb, var(--peeg-yellow) 38%, transparent) !important;
+  color: var(--peeg-text) !important;
 }
-#urlbar-input { font-size: 12px !important; }
-#urlbar .urlbarView-row[selected] .urlbarView-row-inner { color: #fff !important; }
-#identity-box, #tracking-protection-icon-container { border-radius: 8px !important; }
-#urlbar-search-mode-indicator, #searchmode-switcher { border-radius: 8px !important; }
+.urlbarView-row:not([selected]) .urlbarView-url { color: var(--peeg-text3) !important; }
+/* everything on the yellow row goes dark, whatever colour it had of its own */
+.urlbarView-row[selected] :is(.urlbarView-title, .urlbarView-title-separator, .urlbarView-action, .urlbarView-url, .urlbarView-tags, .urlbarView-row-body-description):not(.urlbarView-tab-group-container) {
+  color: var(--peeg-on-yellow) !important;
+}
 
 /* ------------------------------------------------------------ toolbar buttons */
 toolbarbutton { --toolbarbutton-outer-padding: 1px !important; }
@@ -238,25 +241,9 @@ panel, menupopup, tooltip {
   --panel-text-color: var(--peeg-text) !important;
   --panel-box-shadow: 0 10px 30px var(--peeg-shadow) !important;
   --menuitem-border-radius: 3px !important;
-  --panel-background: var(--peeg-pop) !important;
-  --panel-color: var(--peeg-text) !important;
   --panel-border-color: var(--peeg-pop-b) !important;
   --panel-border-radius: 5px !important;
   --panel-separator-color: var(--peeg-line) !important;
-  --panel-item-hover-bgcolor: var(--peeg-blue) !important;
-  --panel-item-active-bgcolor: var(--peeg-blue-h) !important;
-  --panel-shadow: 0 10px 30px var(--peeg-shadow) !important;
-  --arrowpanel-background: var(--peeg-pop) !important;
-  --arrowpanel-color: var(--peeg-text) !important;
-  --arrowpanel-border-color: var(--peeg-pop-b) !important;
-  --arrowpanel-dimmed: var(--peeg-hover) !important;
-  --arrowpanel-dimmed-further: var(--peeg-widget) !important;
-  --menu-background-color: var(--peeg-pop) !important;
-  --menu-color: var(--peeg-text) !important;
-  --menu-border-color: var(--peeg-pop-b) !important;
-  --menuitem-hover-background-color: var(--peeg-blue) !important;
-  --menuitem-hover-color: #fff !important;
-  --menu-disabled-color: var(--peeg-dim) !important;
   --button-background-color: transparent !important;
   --button-background-color-hover: var(--peeg-hover) !important;
   --button-text-color: var(--peeg-text) !important;
@@ -289,7 +276,7 @@ panelview .panel-subview-body { padding: 3px !important; }
 .subviewbutton[disabled] { color: var(--peeg-dim) !important; opacity: 1 !important; }
 .subviewbutton-iconic > .toolbarbutton-icon { width: 14px !important; height: 14px !important; fill: currentColor !important; -moz-context-properties: fill, fill-opacity; }
 /* Peeg's menus have no icon gutter: rows without an icon start at the edge */
-:is(#appMenu-mainView, #appMenu-moreTools, #PanelUI-helpView) .subviewbutton:not(.subviewbutton-iconic) > .toolbarbutton-icon { display: none !important; }
+:is(#appMenu-mainView, #appmenu-moreTools, #PanelUI-helpView) .subviewbutton:not(.subviewbutton-iconic) > .toolbarbutton-icon { display: none !important; }
 .subviewbutton > .toolbarbutton-text { padding: 0 !important; }
 .subviewbutton[shortcut]::after {
   color: var(--peeg-text3) !important;
@@ -302,7 +289,7 @@ panelview .panel-subview-body { padding: 3px !important; }
 /* combined rows (zoom −/100%/+, account): the row itself stays flat, its buttons are small Peeg widgets */
 .subviewbutton.toolbaritem-combined-buttons { padding-block: 1px !important; }
 .toolbaritem-combined-buttons > .subviewbutton { min-height: 22px !important; padding: 2px 6px !important; }
-#appMenu-zoom-reset-button2 { background: var(--peeg-chip) !important; border: 1px solid var(--peeg-line) !important; font-family: var(--peeg-mono) !important; font-size: 10.5px !important; }
+#appMenu-zoomReset-button2 { background: var(--peeg-chip) !important; border: 1px solid var(--peeg-line) !important; font-family: var(--peeg-mono) !important; font-size: 10.5px !important; }
 /* separators: Peeg's .mp-sep */
 panelview toolbarseparator {
   appearance: none !important;
@@ -342,15 +329,14 @@ menupopup > :is(menuitem, menu)[_moz-menuactive]:not([disabled]) {
 }
 menupopup > :is(menuitem, menu)[disabled] { color: var(--peeg-dim) !important; }
 menupopup > menucaption { color: var(--peeg-text3) !important; font-size: 10.5px !important; padding-block: 4px 2px !important; }
-menupopup .menu-accel-container, menupopup .menu-accel, menupopup .menu-iconic-accel {
+menupopup .menu-accel {
   color: var(--peeg-text3) !important;
   font-size: 10.5px !important;
   padding-inline-start: 18px !important;
 }
-menupopup > :is(menuitem, menu)[_moz-menuactive]:not([disabled]) :is(.menu-accel-container, .menu-accel, .menu-iconic-accel) { color: #dfe8f7 !important; }
-menupopup > menuitem:is([type="checkbox"], [type="radio"])[checked] .menu-iconic-icon,
-menupopup > menuitem:is([type="checkbox"], [type="radio"])[checked] .menu-check { fill: var(--peeg-yellow) !important; color: var(--peeg-yellow) !important; }
-menupopup > menuitem[_moz-menuactive]:is([type="checkbox"], [type="radio"])[checked] :is(.menu-iconic-icon, .menu-check) { fill: #fff !important; color: #fff !important; }
+menupopup > :is(menuitem, menu)[_moz-menuactive]:not([disabled]) .menu-accel { color: #dfe8f7 !important; }
+menupopup > menuitem[checked] > .menu-icon { fill: var(--peeg-yellow) !important; fill-opacity: 1 !important; }
+menupopup > menuitem[checked][_moz-menuactive]:not([disabled]) > .menu-icon { fill: #fff !important; }
 
 /* tooltips: a small Peeg pop */
 tooltip {
@@ -363,8 +349,6 @@ tooltip {
   font-size: 11px !important;
 }
 
-/* address bar suggestions */
-.urlbarView-row[selected] > .urlbarView-row-inner { background: var(--peeg-blue) !important; color: #fff !important; border-radius: 3px !important; }
 
 /* things Peeg doesn't use: the account sign-in promo (shown only when not signed in; a signed-in
    account still shows), AI windows and chats, referrals */
@@ -374,7 +358,7 @@ tooltip {
 #appMenu-referrals-separator, #appMenu-referrals-button { display: none !important; }
 
 /* ------------------------------------------------------------ content area, sidebar, find bar */
-#tabbrowser-tabpanels, #browser, #appcontent { background: var(--peeg-area) !important; }
+#tabbrowser-tabpanels, #browser { background: var(--peeg-area) !important; }
 #sidebar-box, #sidebar-main, #sidebar-header { background: var(--peeg-sub) !important; color: var(--peeg-text) !important; }
 #sidebar-splitter { border-color: var(--peeg-gap) !important; background: var(--peeg-gap) !important; width: 4px !important; }
 findbar { background: var(--peeg-hdr) !important; border-top: 1px solid var(--peeg-line-d) !important; font-size: 11.5px !important; }
@@ -434,15 +418,72 @@ findbar { background: var(--peeg-hdr) !important; border-top: 1px solid var(--pe
 #peeg-sb-update[hidden] { display: none; }
 #peeg-sb-update .peeg-ic { mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.1' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4v11M7 10.5l5 5 5-5M5 20h14'/%3E%3C/svg%3E"); }
 #peeg-sb-update:is([state="available"], [state="ready"]) {
-  background: var(--peeg-yellow);
-  color: #1d1f23;
+  background: var(--peeg-yellow-fill);
+  color: var(--peeg-on-yellow);
   font-weight: 600;
 }
 #peeg-sb-update:is([state="available"], [state="ready"]):hover { filter: brightness(1.08); }
 #peeg-sb-update[state="busy"] { color: var(--peeg-text); pointer-events: none; }
 #peeg-sb-update[state="busy"] .peeg-ic { animation: peeg-pulse 1.2s ease-in-out infinite; }
 #peeg-sb-update[state="error"] { color: #e0524a; }
+#peeg-sb-update[state="note"] { pointer-events: none; }
+#peeg-sb-update[state="note"] .peeg-ic { display: none; }
 @keyframes peeg-pulse { 50% { opacity: .35; } }
 #peeg-sb-theme .peeg-ic { mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='8'/%3E%3Cpath d='M12 4a8 8 0 0 1 0 16z' fill='black'/%3E%3C/svg%3E"); }
+
+/* ------------------------------------------------------------ motion
+   Short, and one curve everywhere: quick start, soft landing. Colours fade, things that appear
+   slide a few pixels into place. Off when Windows' "Animation effects" setting is off. */
+@media (prefers-reduced-motion: no-preference) {
+  :root {
+    --peeg-ease: cubic-bezier(.2, .8, .2, 1);
+    --peeg-quick: 120ms;
+    --peeg-smooth: 180ms;
+    /* the engine's own menus, panels and sidebar follow the same curve */
+    --panel-motion-easing: var(--peeg-ease) !important;
+    --panel-motion-duration-enter: var(--peeg-smooth) !important;
+    --sidebar-motion-easing: var(--peeg-ease) !important;
+  }
+
+  /* light/dark switch: the whole frame fades over */
+  #navigator-toolbox, #TabsToolbar, #nav-bar, #PersonalToolbar, #sidebar-box, #sidebar-main, #peeg-statusbar, findbar {
+    transition: background-color var(--peeg-smooth) var(--peeg-ease), border-color var(--peeg-smooth) var(--peeg-ease) !important;
+  }
+
+  /* address bar: the yellow ring fades in, the results unroll from under it.
+     The view is revealed with a clip, not moved: its top edge has to stay joined to the box. */
+  .urlbar-background { transition: background-color var(--peeg-quick) ease-out, border-color var(--peeg-quick) ease-out !important; }
+  .urlbar > .urlbarView:popover-open { animation: peeg-unroll var(--peeg-smooth) var(--peeg-ease); }
+  .urlbar > .urlbarView:popover-open > .urlbarView-results { animation: peeg-settle var(--peeg-smooth) var(--peeg-ease); }
+  .urlbarView-row { transition: background-color 80ms ease-out !important; }
+
+  /* tabs: a little longer than the engine's 100 ms, on the shared curve */
+  #tabbrowser-tabs[orient="horizontal"] {
+    --tab-width-transition: min-width var(--peeg-smooth) var(--peeg-ease), max-width var(--peeg-smooth) var(--peeg-ease) !important;
+  }
+  .tab-background { transition: background-color var(--peeg-quick) ease-out, box-shadow var(--peeg-smooth) var(--peeg-ease) !important; }
+  .tab-label { transition: color var(--peeg-quick) ease-out !important; }
+
+  /* buttons: colours fade, a press gives slightly */
+  .toolbarbutton-1 > :is(.toolbarbutton-icon, .toolbarbutton-badge-stack), .tab-close-button, .subviewbutton, .panel-footer > button {
+    transition: background-color var(--peeg-quick) ease-out, scale var(--peeg-quick) var(--peeg-ease) !important;
+  }
+  .toolbarbutton-1:not([disabled], #peeg-send-button):active > :is(.toolbarbutton-icon, .toolbarbutton-badge-stack) { scale: .92; }
+  #peeg-send-button, .peeg-sb-btn {
+    transition: background-color var(--peeg-quick) ease-out, color var(--peeg-quick) ease-out, opacity var(--peeg-smooth) ease-out, scale var(--peeg-quick) var(--peeg-ease) !important;
+  }
+  :is(#peeg-send-button, .peeg-sb-btn):not([disabled]):active { scale: .96; }
+
+  /* right-click and dropdown menus (the app menu and other panels have the engine's animation) */
+  menupopup[peeg-open] { animation: peeg-menu var(--peeg-quick) var(--peeg-ease); }
+
+  #peeg-sb-update:not([hidden]) { animation: peeg-rise var(--peeg-smooth) var(--peeg-ease); }
+  #peeg-send-button[state="added"] > .toolbarbutton-icon { animation: peeg-pop 320ms var(--peeg-ease); }
+}
+@keyframes peeg-unroll { from { clip-path: inset(0 -32px 100% -32px); } to { clip-path: inset(0 -32px -32px -32px); } }
+@keyframes peeg-settle { from { opacity: 0; translate: 0 -6px; } }
+@keyframes peeg-menu { from { opacity: 0; transform: translateY(-4px); } }
+@keyframes peeg-rise { from { opacity: 0; translate: 0 4px; } }
+@keyframes peeg-pop { 40% { scale: 1.25; } }
 
 }

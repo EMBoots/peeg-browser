@@ -100,6 +100,7 @@ Filename: "{app}\Peeg Browser.exe"; Flags: nowait; Check: RestartAfterUpdate
 Type: filesandordirs; Name: "{app}\engine"
 Type: filesandordirs; Name: "{app}\engine.new"
 Type: filesandordirs; Name: "{app}\engine.old"
+Type: filesandordirs; Name: "{app}\engine.extract"
 Type: filesandordirs; Name: "{app}\peeg"
 
 [Code]

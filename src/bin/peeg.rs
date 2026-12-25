@@ -3,12 +3,14 @@
 #![windows_subsystem = "windows"]
 
 use peeg::profiles::{engine_running, profile_in_use};
-use peeg::{apply_peeg_files, update::State, Layout, Result};
+use peeg::{apply_peeg_files, link_args, update, update::State, Layout, Result};
 use std::ffi::OsStr;
 use std::fs;
 use std::os::windows::ffi::OsStrExt;
 use std::os::windows::process::CommandExt;
 use std::process::Command;
+use std::thread::sleep;
+use std::time::Duration;
 
 #[link(name = "user32")]
 extern "system" {
@@ -18,7 +20,7 @@ extern "system" {
 fn message_box(text: &str, kind: u32) -> i32 {
     let wide = |s: &str| OsStr::new(s).encode_wide().chain(Some(0)).collect::<Vec<u16>>();
     let (t, c) = (wide(text), wide("Peeg Browser"));
-    unsafe { MessageBoxW(std::ptr::null_mut(), t.as_ptr(), c.as_ptr(), kind) }
+    unsafe { MessageBoxW(std::ptr::null_mut(), t.as_ptr(), c.as_ptr(), kind | 0x1_0000) } // MB_SETFOREGROUND
 }
 
 fn message(text: &str) {
@@ -30,13 +32,35 @@ fn ask_retry(text: &str) -> bool {
     message_box(text, 0x5 | 0x40) == 4 // MB_RETRYCANCEL | MB_ICONINFORMATION → IDRETRY
 }
 
+/// Check `f` for up to `secs` seconds; true as soon as it holds.
+fn wait_until(secs: u64, f: impl Fn() -> bool) -> bool {
+    for _ in 0..secs * 5 {
+        if f() {
+            return true;
+        }
+        sleep(Duration::from_millis(200));
+    }
+    f()
+}
+
 fn run() -> Result<()> {
     let layout = Layout::from_exe()?;
-    let args: Vec<_> = std::env::args_os().skip(1).collect();
+    let args = link_args(std::env::args_os().skip(1).collect())?;
+
+    // An update is being installed right now: starting the engine would get in its way.
+    // (Not while the browser is open: then the update is waiting for it to close.)
+    if update::installing(&layout) && !engine_running(&layout.engine()) {
+        wait_until(60, || !update::installing(&layout));
+    }
 
     // A downloaded update is waiting: install it first, like Firefox does on startup.
-    // The updater restarts Peeg when it's done (URLs passed now are lost; rare).
-    if State::load(&layout).is_ready(&layout) && layout.tool_exe().is_file() {
+    // Not while Peeg is open (the start is handed to the open window), and not when a link was
+    // clicked: the updater can't pass it on, so the link opens now and the update waits.
+    if args.is_empty()
+        && layout.tool_exe().is_file()
+        && State::load(&layout).is_ready(&layout)
+        && !engine_running(&layout.engine())
+    {
         Command::new(layout.tool_exe())
             .args(["update", "apply", "--restart", "--quiet"])
             .creation_flags(0x0800_0000) // no console window
@@ -72,7 +96,9 @@ fn run() -> Result<()> {
     } else {
         // Shared with Firefox: only one of them can have it open. If Peeg has it open, the
         // engine hands this start over to the open window (new window / the URL passed).
-        while profile_in_use(&profile) && !engine_running(&layout.engine()) {
+        // Firefox takes a few seconds to let go after its window closes, so wait before asking.
+        let free = || !profile_in_use(&profile) || engine_running(&layout.engine());
+        while !wait_until(4, free) {
             if !ask_retry(
                 "Firefox is open.\n\n\
                  Peeg Browser uses your Firefox profile (same tabs, bookmarks and passwords), \

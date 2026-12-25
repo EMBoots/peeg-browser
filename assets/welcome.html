@@ -58,6 +58,13 @@
     background: var(--chip);
   }
   .ver { margin-top: 18px; color: var(--text3); font-size: 11px; }
+  @media (prefers-reduced-motion: no-preference) {
+    main > * { animation: rise .32s cubic-bezier(.2, .8, .2, 1) backwards; }
+    main > :nth-child(2) { animation-delay: .03s; }
+    main > :nth-child(3) { animation-delay: .06s; }
+    main > :nth-child(4) { animation-delay: .09s; }
+  }
+  @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
 </style>
 </head>
 <body>

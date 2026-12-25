@@ -13,7 +13,12 @@ use crate::{engine, version_newer, Layout, Result, REPO, VERSION};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+#[link(name = "kernel32")]
+extern "system" {
+    fn SetErrorMode(mode: u32) -> u32;
+}
 
 fn now() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
@@ -36,11 +41,13 @@ pub struct State {
     /// Engine version unpacked in engine.new, waiting to be swapped in.
     pub engine_staged: String,
     pub checked: String,
+    /// "1" when the last check couldn't reach Mozilla or GitHub: try again soon.
+    pub incomplete: String,
 }
 
-const FIELDS: [&str; 10] = [
+const FIELDS: [&str; 11] = [
     "phase", "peeg_current", "peeg_latest", "engine_current", "engine_latest",
-    "percent", "message", "peeg_installer", "engine_staged", "checked",
+    "percent", "message", "peeg_installer", "engine_staged", "checked", "incomplete",
 ];
 
 impl State {
@@ -55,7 +62,8 @@ impl State {
             "message" => &mut self.message,
             "peeg_installer" => &mut self.peeg_installer,
             "engine_staged" => &mut self.engine_staged,
-            _ => &mut self.checked,
+            "checked" => &mut self.checked,
+            _ => &mut self.incomplete,
         }
     }
 
@@ -105,7 +113,12 @@ impl State {
     pub fn is_ready(&self, layout: &Layout) -> bool {
         self.phase == "ready"
             && ((!self.peeg_installer.is_empty() && Path::new(&self.peeg_installer).is_file())
-                || engine::staged(layout).is_some())
+                || self.engine_waiting(layout))
+    }
+
+    /// Is the engine update this state is about unpacked and waiting? (Not a leftover older one.)
+    fn engine_waiting(&self, layout: &Layout) -> bool {
+        !self.engine_staged.is_empty() && engine::staged(layout).as_deref() == Some(self.engine_staged.as_str())
     }
 
     fn fail(mut self, layout: &Layout, msg: &str) -> String {
@@ -119,27 +132,33 @@ impl State {
 
 // ------------------------------------------------------------------ one updater at a time
 
-struct Lock(PathBuf);
-impl Drop for Lock {
-    fn drop(&mut self) {
-        let _ = fs::remove_file(&self.0);
-    }
+/// Windows holds the lock: the file is open with no sharing and deletes itself when closed, so
+/// a crash or power cut can't leave it behind.
+struct Lock(#[allow(dead_code)] fs::File);
+
+fn lock_path(layout: &Layout) -> PathBuf {
+    layout.updates_dir().join("update.lock")
 }
+
 fn lock(layout: &Layout) -> Result<Lock> {
-    let path = layout.updates_dir().join("update.lock");
+    use std::os::windows::fs::OpenOptionsExt;
     let _ = fs::create_dir_all(layout.updates_dir());
-    // A lock older than 30 minutes is left over from a crash.
-    if let Ok(age) = fs::metadata(&path).and_then(|m| m.modified()).map(|t| t.elapsed().unwrap_or_default()) {
-        if age > Duration::from_secs(1800) {
-            let _ = fs::remove_file(&path);
-        }
-    }
     fs::OpenOptions::new()
         .write(true)
-        .create_new(true)
-        .open(&path)
-        .map(|_| Lock(path))
+        .create(true)
+        .truncate(false)
+        .access_mode(0x4000_0000 | 0x0001_0000) // GENERIC_WRITE | DELETE
+        .share_mode(0)
+        .custom_flags(0x0400_0000) // FILE_FLAG_DELETE_ON_CLOSE
+        .open(lock_path(layout))
+        .map(Lock)
         .map_err(|_| "an update is already running".into())
+}
+
+/// Is an updater installing right now (or waiting for the browser to close so it can)?
+pub fn installing(layout: &Layout) -> bool {
+    let path = lock_path(layout);
+    path.exists() && fs::File::open(&path).is_err() && State::load(layout).phase == "applying"
 }
 
 // ------------------------------------------------------------------ GitHub releases
@@ -154,20 +173,44 @@ fn releases_api() -> String {
     std::env::var("PEEG_RELEASES_API").unwrap_or_else(|_| format!("https://api.github.com/repos/{REPO}/releases/latest"))
 }
 
-/// Latest Peeg release, or None if the repo has no release yet.
+/// Latest Peeg release, or None if the repo has no release yet. GitHub's API turns lookups down
+/// when a network has made too many; the release's own checksum file has the same answer.
 pub fn latest_release() -> Result<Option<Release>> {
-    let json = match net::get_text(&releases_api()) {
-        Ok(j) => j,
-        Err(e) if e.contains("404") => return Ok(None),
-        Err(e) => return Err(e),
-    };
-    let Some(tag) = net::json_str(&json, "tag_name") else { return Ok(None) };
-    let urls = net::json_strs(&json, "browser_download_url");
+    let api = releases_api();
+    match net::get_text(&api) {
+        Ok(json) => parse_release(&json),
+        Err(e) if e.contains("HTTP 404") => Ok(None),
+        Err(e) if std::env::var_os("PEEG_RELEASES_API").is_some() => Err(e),
+        Err(e) => net::get_text(&format!("https://github.com/{REPO}/releases/latest/download/SHA256SUMS.txt"))
+            .ok()
+            .and_then(|sums| release_from_sums(&sums))
+            .map(Some)
+            .ok_or(e),
+    }
+}
+
+fn parse_release(json: &str) -> Result<Option<Release>> {
+    let tag = net::json_str(json, "tag_name").ok_or("GitHub's answer didn't include the latest Peeg version")?;
+    let urls = net::json_strs(json, "browser_download_url");
     let Some(installer_url) = urls.iter().find(|u| u.to_lowercase().ends_with("-setup.exe")).cloned() else {
         return Ok(None);
     };
     let sums_url = urls.iter().find(|u| u.ends_with("SHA256SUMS.txt")).cloned();
     Ok(Some(Release { version: tag.trim_start_matches('v').to_string(), installer_url, sums_url }))
+}
+
+/// From a line like "<hash>  PeegBrowser-0.1.2-setup.exe".
+fn release_from_sums(sums: &str) -> Option<Release> {
+    let version = sums.split_whitespace().find_map(|w| w.trim_start_matches('*').strip_prefix("PeegBrowser-")?.strip_suffix("-setup.exe"))?;
+    if version.is_empty() || !version.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-') {
+        return None;
+    }
+    let base = format!("https://github.com/{REPO}/releases/download/v{version}");
+    Some(Release {
+        version: version.to_string(),
+        installer_url: format!("{base}/PeegBrowser-{version}-setup.exe"),
+        sums_url: Some(format!("{base}/SHA256SUMS.txt")),
+    })
 }
 
 // ------------------------------------------------------------------ check / download / apply
@@ -182,48 +225,63 @@ pub fn check(layout: &Layout) -> Result<State> {
 }
 
 fn check_locked(layout: &Layout) -> Result<State> {
+    record_check(layout, engine::latest_version(), latest_release().map(|r| r.map(|r| r.version).unwrap_or_default()))
+}
+
+/// Turn the two lookups into the new state. A lookup that failed says nothing about updates, so
+/// what was known before stays (a finished download too) and `incomplete` asks for another try soon.
+fn record_check(layout: &Layout, engine_latest: Result<String>, peeg_latest: Result<String>) -> Result<State> {
     let old = State::load(layout);
+    let mut failed = Vec::new();
+    if let Err(e) = &engine_latest { failed.push(format!("engine: {e}")) }
+    if let Err(e) = &peeg_latest { failed.push(format!("Peeg: {e}")) }
+    let nothing_reached = failed.len() == 2;
+
     let mut s = State {
-        phase: "checking".into(),
         peeg_current: VERSION.into(),
         engine_current: engine::installed_version(layout).unwrap_or_default(),
+        engine_latest: engine_latest.unwrap_or_else(|_| old.engine_latest.clone()),
+        peeg_latest: peeg_latest.unwrap_or_else(|_| old.peeg_latest.clone()),
+        checked: if nothing_reached { old.checked.clone() } else { now().to_string() },
+        incomplete: if failed.is_empty() { String::new() } else { "1".into() },
         ..Default::default()
     };
+
     // Keep a finished download if it is still the newest.
-    let keep_ready = old.is_ready(layout);
-
-    let engine_latest = engine::latest_version();
-    let release = latest_release();
-    if let (Err(e), Err(_)) = (&engine_latest, &release) {
-        return Err(s.fail(layout, &format!("can't check for updates: {e}")));
-    }
-    s.engine_latest = engine_latest.unwrap_or_default();
-    s.peeg_latest = release.ok().flatten().map(|r| r.version).unwrap_or_default();
-    s.checked = now().to_string();
-
-    if keep_ready && old.peeg_latest == s.peeg_latest && old.engine_latest == s.engine_latest {
+    if old.is_ready(layout) && old.peeg_latest == s.peeg_latest && old.engine_latest == s.engine_latest {
         s.phase = "ready".into();
+        s.message = old.message;
         s.peeg_installer = old.peeg_installer;
         s.engine_staged = old.engine_staged;
     } else {
         clean_downloads(layout);
         s.phase = if s.peeg_update() || s.engine_update() { "available" } else { "uptodate" }.into();
+        if !failed.is_empty() {
+            s.message = format!("Couldn't check everything ({}).", failed.join("; "));
+        }
     }
     s.save(layout);
+    if nothing_reached {
+        return Err(format!("can't check for updates ({})", failed.join("; ")));
+    }
     Ok(s)
 }
 
 /// Download and check everything that's newer, so a restart can apply it.
 pub fn download(layout: &Layout, mut report: impl FnMut(&State)) -> Result<State> {
     let _lock = lock(layout)?;
-    let mut s = check_locked(layout)?;
+    let mut s = check_locked(layout).map_err(|e| State::load(layout).fail(layout, &e))?;
     if s.phase == "ready" || s.phase == "uptodate" {
         return Ok(s);
     }
     let dir = layout.updates_dir();
 
     if s.peeg_update() {
-        let rel = latest_release()?.ok_or("the Peeg release disappeared")?;
+        let rel = match latest_release() {
+            Ok(Some(r)) => r,
+            Ok(None) => return Err(s.fail(layout, "the Peeg release disappeared")),
+            Err(e) => return Err(s.fail(layout, &e)),
+        };
         let file = dir.join(format!("PeegBrowser-{}-setup.exe", rel.version));
         s.phase = "downloading".into();
         s.message = format!("Downloading Peeg {}", rel.version);
@@ -291,6 +349,12 @@ pub fn download(layout: &Layout, mut report: impl FnMut(&State)) -> Result<State
     Ok(s)
 }
 
+fn start_again(layout: &Layout, restart: bool) {
+    if restart {
+        let _ = Command::new(layout.launcher_exe()).current_dir(&layout.root).spawn();
+    }
+}
+
 /// Apply a finished download. Waits for the browser to close, swaps in a new engine, then
 /// hands over to the Peeg installer if there is one (it replaces this program, so we exit and
 /// it restarts Peeg when asked). Returns what was updated.
@@ -310,9 +374,11 @@ pub fn apply(layout: &Layout, restart: bool) -> Result<String> {
     }
 
     let mut done = Vec::new();
-    if engine::staged(layout).is_some() {
+    if s.engine_waiting(layout) {
         if let Err(e) = engine::swap_in_staged(layout) {
-            return Err(s.fail(layout, &e));
+            let e = s.fail(layout, &e);
+            start_again(layout, restart);
+            return Err(e);
         }
         done.push(format!("engine Firefox {}", s.engine_staged));
     }
@@ -328,8 +394,14 @@ pub fn apply(layout: &Layout, restart: bool) -> Result<String> {
         if restart {
             cmd.arg("/PEEGRESTART=1");
         }
-        if let Err(e) = cmd.spawn() {
-            return Err(s.fail(layout, &format!("can't run the Peeg installer: {e}")));
+        // If the file won't run, get an error back instead of a Windows message box nobody asked for.
+        let mode = unsafe { SetErrorMode(1) }; // SEM_FAILCRITICALERRORS
+        let started = cmd.spawn();
+        unsafe { SetErrorMode(mode) };
+        if let Err(e) = started {
+            let e = s.fail(layout, &format!("can't run the Peeg installer: {e}"));
+            start_again(layout, restart);
+            return Err(e);
         }
         done.push(format!("Peeg {}", s.peeg_latest));
         return Ok(done.join(" and "));
@@ -349,9 +421,7 @@ pub fn apply(layout: &Layout, restart: bool) -> Result<String> {
     };
     fresh.save(layout);
 
-    if restart {
-        let _ = Command::new(layout.launcher_exe()).current_dir(&layout.root).spawn();
-    }
+    start_again(layout, restart);
     Ok(summary)
 }
 
@@ -385,5 +455,76 @@ fn clean_downloads(layout: &Layout) {
                 let _ = fs::remove_file(e.path());
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn test_layout(name: &str) -> Layout {
+        let root = std::env::temp_dir().join(format!("peeg-test-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(root.join("updates")).unwrap();
+        Layout { data: root.clone(), root }
+    }
+    fn ok(v: &str) -> Result<String> { Ok(v.into()) }
+    fn down() -> Result<String> { Err("no connection".into()) }
+
+    #[test]
+    fn a_failed_lookup_is_not_up_to_date() {
+        let l = test_layout("lookup");
+        // Known update, then GitHub can't be reached: the update stays, and a retry is asked for.
+        assert_eq!(record_check(&l, ok("1.0"), ok("999.0")).unwrap().phase, "available");
+        let s = record_check(&l, ok("1.0"), down()).unwrap();
+        assert_eq!((s.phase.as_str(), s.peeg_latest.as_str(), s.incomplete.as_str()), ("available", "999.0", "1"));
+        // Offline altogether: an error, but the saved state still knows the update.
+        assert!(record_check(&l, down(), down()).is_err());
+        assert_eq!(State::load(&l).phase, "available");
+        // Both answer again.
+        assert_eq!(record_check(&l, ok(""), ok("0.0.1")).unwrap().incomplete, "");
+        let _ = fs::remove_dir_all(&l.root);
+    }
+
+    #[test]
+    fn a_finished_download_survives_being_offline() {
+        let l = test_layout("offline");
+        let setup = l.updates_dir().join("PeegBrowser-999.0-setup.exe");
+        fs::write(&setup, b"x").unwrap();
+        let ready = State {
+            phase: "ready".into(), peeg_current: VERSION.into(), peeg_latest: "999.0".into(),
+            engine_latest: "1.0".into(), peeg_installer: setup.display().to_string(), ..Default::default()
+        };
+        ready.save(&l);
+        assert!(record_check(&l, down(), down()).is_err());
+        assert!(record_check(&l, ok("1.0"), down()).is_ok());
+        assert!(State::load(&l).is_ready(&l) && setup.is_file());
+        // A newer release replaces it.
+        assert_eq!(record_check(&l, ok("1.0"), ok("999.1")).unwrap().phase, "available");
+        assert!(!setup.is_file());
+        let _ = fs::remove_dir_all(&l.root);
+    }
+
+    #[test]
+    fn one_updater_at_a_time_and_no_leftover_lock() {
+        let l = test_layout("lock");
+        fs::write(lock_path(&l), b"").unwrap(); // left behind by an older Peeg's crash
+        let held = lock(&l).unwrap();
+        assert!(lock(&l).is_err());
+        State { phase: "applying".into(), ..Default::default() }.save(&l);
+        assert!(installing(&l));
+        drop(held);
+        assert!(!installing(&l) && !lock_path(&l).exists());
+        assert!(lock(&l).is_ok());
+        let _ = fs::remove_dir_all(&l.root);
+    }
+
+    #[test]
+    fn release_from_checksum_file() {
+        let r = release_from_sums("0f3a  PeegBrowser-0.1.2-setup.exe\r\n").unwrap();
+        assert_eq!(r.version, "0.1.2");
+        assert!(r.installer_url.ends_with("/v0.1.2/PeegBrowser-0.1.2-setup.exe"));
+        assert!(release_from_sums("0f3a  PeegBrowser-../x-setup.exe").is_none());
+        assert!(release_from_sums("<html>nope</html>").is_none());
     }
 }

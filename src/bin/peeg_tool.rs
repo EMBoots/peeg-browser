@@ -132,6 +132,7 @@ fn print_state(s: &State) {
     println!("  Peeg     {}  (latest {})", s.peeg_current, or_dash(&s.peeg_latest));
     println!("  Engine   Firefox {}  (latest {})", or_dash(&s.engine_current), or_dash(&s.engine_latest));
     let what = match s.phase.as_str() {
+        "uptodate" if !s.incomplete.is_empty() => s.message.clone(),
         "uptodate" => "Up to date.".to_string(),
         "available" => format!("Update available: {}.", s.summary()),
         "ready" => format!("Downloaded: {}. Restart Peeg Browser to finish.", s.summary()),

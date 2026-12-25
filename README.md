@@ -66,8 +66,9 @@ The savings come from:
 - Restored tabs load only when you click them.
 - uBlock Origin, because ads and trackers are the heaviest part of most pages.
 - **Tab sleeping:** background tabs sleep after 15 minutes, or right away with the status bar
-  button. Sleeping tabs show dimmed and in italics and reload when clicked. Pinned tabs, tabs
-  playing sound, and tabs sharing your camera or microphone never sleep.
+  button. Sleeping tabs show dimmed and in italics and reload when clicked. Pinned and private
+  tabs, both halves of a split view, and tabs playing media, in a call or sharing your camera or
+  microphone never sleep.
 
 **Removed.** Telemetry, studies, sponsored suggestions and shortcuts, the AI chatbot and other
 AI features, Firefox View, product promos and nudges ("pin to taskbar", "set as default"),
@@ -84,11 +85,13 @@ your garage or change the address.
 
 **Look.** Peeg's colours are used throughout:
 - Dark greys #161616 / #232323 / #262626 / #2b2b2b.
-- Peeg yellow (#ffcd05) line on the active tab.
+- Peeg yellow (#ffcd05) for the active tab's line, the address bar and the picked result.
 - Blue (#4772b3) for selections and menus.
-- Flat 28px tabs, a pill-shaped address bar, and small 3–5px corners.
+- Flat 28px tabs and small 3–8px corners.
 - Menus like Peeg's: a solid #1f1f1f popup with a thin border, compact rows, blue highlight,
   and faint shortcut text.
+- Short animations for tabs, menus, buttons and address bar results. They're off when Windows'
+  **Animation effects** setting is off.
 
 There's also a Peeg status bar showing tab count, sleeping tabs, RAM and updates. Click RAM to
 see each tab's memory. The half-circle button switches between dark and light.
@@ -101,7 +104,7 @@ All of them are in `about:config`, and changes stick:
 |---|---|---|
 | `peeg.tabs.sleepAfterMinutes` | 15 | 0 turns tab sleeping off |
 | `peeg.statusbar.enabled` | true | |
-| `peeg.update.autoCheck` | true | check for updates at start and every 6 hours |
+| `peeg.update.autoCheck` | true | check for updates at start and every 6 hours (10 minutes after a failed check) |
 | `peeg.welcome.newTab` | true | false = blank new tabs (restart to apply) |
 | `browser.startup.homepage` | about:peeg | the Welcome page |
 | `peeg.send.enabled` | true | false = no "Send to Peeg" button (restart to apply) |
