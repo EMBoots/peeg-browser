@@ -1,6 +1,6 @@
 # Peeg Browser
 
-A lean Firefox for Windows in Peeg's design language. It has a small Rust launcher and a
+A lean Firefox for Windows and Linux Mint in Peeg's design language. It has a small Rust launcher and a
 tool for updates and for bringing over your Firefox data.
 
 It's real Firefox underneath, so every site works, full uBlock Origin works, and Bitwarden
@@ -8,6 +8,8 @@ works. Peeg removes the extras, limits how many background processes Firefox sta
 tabs to sleep, and restyles the window to match Peeg.
 
 ## Installing
+
+### Windows
 
 Download `PeegBrowser-<version>-setup.exe` from the
 [latest release](https://github.com/EMBoots/peeg-browser/releases/latest) and run it. It
@@ -25,6 +27,27 @@ the engine from your installed Firefox instead.
 | **Peeg Tool** | Double-click it for a menu: check for updates, choose which profile Peeg uses, copy data from Firefox, repair. |
 
 Uninstalling Peeg never touches Firefox. It asks whether to also delete Peeg's own data folder.
+
+### Linux Mint, LMDE, Debian, Ubuntu
+
+For 64-bit PCs: Linux Mint 21 or newer, LMDE 6 or newer, Debian 12 or newer, Ubuntu 22.04 or newer.
+
+Download `peeg-browser_<version>_amd64.deb` from the
+[latest release](https://github.com/EMBoots/peeg-browser/releases/latest) and double-click it, or:
+
+```
+sudo apt install ./peeg-browser_*_amd64.deb
+```
+
+**Peeg Browser** and **Peeg Tool** are then in the menu under Internet. The first start downloads the
+Firefox engine from Mozilla into your home folder, and checks it against Mozilla's signed checksums.
+To make Peeg the default browser, pick it in **Preferred Applications**.
+
+Peeg runs from your home folder, so its updates don't ask for a password. The installed package only
+starts it, and doesn't need updating itself.
+
+To remove it: `sudo apt remove peeg-browser`, then delete `~/.local/share/peeg-browser` (the program)
+and `~/.config/peeg-browser` (Peeg's own data).
 
 ### Your Firefox data
 
@@ -47,6 +70,13 @@ Prefer to keep them apart? In **Peeg Tool**:
 - **Share Firefox's profile** goes back to the default.
 
 If Firefox isn't installed, Peeg uses its own profile.
+
+On Linux:
+- Mint gets Firefox updates a little later than Mozilla. If Peeg has already moved to a newer engine,
+  Firefox may say its profile was used by a newer version until you install its update in the **Update
+  Manager**. If that bothers you, use Peeg's own profile.
+- Peeg doesn't share a Firefox ESR profile (Debian's default Firefox) on its own, because ESR couldn't
+  open it afterwards.
 
 ## What's different from stock Firefox
 
@@ -90,8 +120,8 @@ your garage or change the address.
 - Flat 28px tabs and small 3–8px corners.
 - Menus like Peeg's: a solid #1f1f1f popup with a thin border, compact rows, blue highlight,
   and faint shortcut text.
-- Short animations for tabs, menus, buttons and address bar results. They're off when Windows'
-  **Animation effects** setting is off.
+- Short animations for tabs, menus, buttons and address bar results. They're off when the
+  system's animations are off (Windows: **Animation effects**, Mint: **Effects**).
 
 There's also a Peeg status bar showing tab count, sleeping tabs, RAM and updates. Click RAM to
 see each tab's memory. The half-circle button switches between dark and light.
@@ -125,7 +155,7 @@ If you close Peeg instead, the update is installed the next time you start it.
 
 Two things update:
 - **The Firefox engine** (security fixes), downloaded from Mozilla and checked against
-  Mozilla's code signature and SHA-512 checksums. Firefox's own updater is turned off so the
+  Mozilla's signature and SHA-512 checksums. Firefox's own updater is turned off so the
   two don't fight.
 - **Peeg itself** (theme, settings, launcher), downloaded from this repo's GitHub releases and
   checked against the release's `SHA256SUMS.txt`.
@@ -142,7 +172,8 @@ git tag v0.2.0
 git push origin v0.2.0
 ```
 
-GitHub Actions builds the exes and the installer and publishes the release. Every Peeg install
+GitHub Actions builds the Windows installer and the `.deb`, tests the `.deb` on the systems Mint and LMDE
+are built on, and publishes one release with both. Every Peeg install
 offers it within 6 hours.
 
 ## Folder layout
@@ -164,7 +195,10 @@ offers it within 6 hours.
   updates\           update downloads and status
 ```
 
-**Portable mode:** put an empty file named `portable` next to `Peeg Browser.exe`, and the data
+On Linux, the program folder is `~/.local/share/peeg-browser` (with `peeg-browser` and `peeg-tool` in it)
+and your data is in `~/.config/peeg-browser`.
+
+**Portable mode:** put an empty file named `portable` next to the launcher, and the data
 lives in that folder instead.
 
 ## Building
@@ -176,6 +210,17 @@ the GNU toolchain they build without them.
 cargo build --release
 iscc /DAppVersion=0.1.0 installer\peeg.iss
 ```
+
+On Linux:
+
+```
+rustup target add x86_64-unknown-linux-musl
+cargo build --release --target x86_64-unknown-linux-musl
+sh installer/linux/build-deb.sh
+```
+
+`tests/linux-smoke.sh` installs the `.deb` on a test machine and drives the browser like a user would.
+What differs between the systems is in `src/os/windows.rs` and `src/os/linux.rs`.
 
 The theme and settings live in `assets\`. They're built into the exes and written into the
 engine at every start, so a rebuild is all it takes to change them.

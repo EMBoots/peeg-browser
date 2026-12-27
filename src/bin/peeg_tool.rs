@@ -1,4 +1,4 @@
-//! Peeg Tool.exe: updates, engine setup, import from Firefox, profiles, repair.
+//! Peeg Tool: updates, engine setup, import from Firefox, profiles, repair.
 //! Double-click it for a menu, or run it with a command (see `help`).
 //! The browser's Update button runs `update check|download|apply` in the background.
 
@@ -7,7 +7,6 @@ use peeg::update::{self, State};
 use peeg::*;
 use std::io::{self, BufRead, Write};
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 const HELP: &str = "\
 Peeg Tool
@@ -35,6 +34,11 @@ Peeg Tool
 PROFILE is a profile name from `list` (e.g. default-release), its folder name, or a full path.
 ";
 
+fn help() -> String {
+    let windows_only = |l: &&str| l.contains("peeg-tool shortcuts");
+    HELP.split_inclusive('\n').filter(|l| cfg!(windows) || !windows_only(l)).collect()
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let quiet = args.iter().any(|a| a == "--quiet");
@@ -53,6 +57,7 @@ fn main() {
 }
 
 fn run(args: &[String]) -> Result<()> {
+    os::enter_user_copy(os::TOOL)?;
     let layout = Layout::from_exe()?;
     // Started by the browser, our working folder would be engine\, which would block engine swaps.
     let _ = std::env::set_current_dir(&layout.root);
@@ -89,12 +94,16 @@ fn run(args: &[String]) -> Result<()> {
         ["import", which] => import(&layout, Some(which)),
         ["use", which] => use_profile(&layout, which),
         ["repair"] => repair(&layout),
+        #[cfg(windows)]
         ["shortcuts"] => shortcuts(&layout),
+        // For building the .deb.
+        #[cfg(not(windows))]
+        ["icons", dir] => icons(Path::new(dir)),
         ["help"] | ["-h"] | ["/?"] => {
-            print!("{HELP}");
+            print!("{}", help());
             Ok(())
         }
-        _ => Err(format!("unknown command `{}`\n\n{HELP}", args.join(" "))),
+        _ => Err(format!("unknown command `{}`\n\n{}", args.join(" "), help())),
     }
 }
 
@@ -239,15 +248,34 @@ fn update_interactive(layout: &Layout) -> Result<()> {
 }
 
 fn engine_install(layout: &Layout, file: Option<&Path>, first_run: bool) -> Result<()> {
-    if first_run {
+    let mut window = None;
+    let _lock = if first_run {
+        let Ok(lock) = update::lock(layout) else {
+            os::message("Peeg Browser is already being set up. It opens when that's done.");
+            std::process::exit(os::CANCELLED);
+        };
+        window = os::Progress::open("Downloading the browser engine (Firefox) from Mozilla. This happens once.");
         println!("\n  Peeg Browser: first start\n\n  Downloading the browser engine (Firefox) from Mozilla. This happens once.\n");
-    }
+        Some(lock)
+    } else {
+        None
+    };
     if !engine::wait_engine_free(layout, 5) {
         return Err("Peeg Browser is open: close it first".into());
     }
     let r = match file {
         Some(f) => engine::install_from_setup(f, None, layout),
-        None => engine::install_latest(layout, progress_line("Downloading")),
+        None => {
+            let mut line = progress_line("Downloading");
+            engine::install_latest(layout, |done, total| {
+                line(done, total);
+                if let (Some(w), Some(t)) = (&mut window, total) {
+                    let mb = |b: u64| b / 1_048_576;
+                    let text = if done < t { format!("Downloading the browser engine (Firefox) from Mozilla: {} of {} MB", mb(done), mb(t)) } else { "Checking and unpacking the engine…".into() };
+                    w.set(done * 100 / t.max(1), &text);
+                }
+            })
+        }
     };
     match r {
         Ok(v) => {
@@ -353,7 +381,7 @@ fn repair(layout: &Layout) -> Result<()> {
         return engine_install(layout, None, false);
     }
     let n = apply_peeg_files(layout)?;
-    if let Err(e) = brand::apply(layout) {
+    if let Err(e) = os::brand_engine(layout) {
         println!("{e}");
     }
     update::finish_install(layout);
@@ -361,7 +389,9 @@ fn repair(layout: &Layout) -> Result<()> {
     Ok(())
 }
 
+#[cfg(windows)]
 fn shortcuts(layout: &Layout) -> Result<()> {
+    use std::process::Command;
     let exe = layout.launcher_exe();
     let icon = layout.peeg_dir().join("peeg.ico");
     apply_peeg_files(layout)?;
@@ -381,5 +411,17 @@ fn shortcuts(layout: &Layout) -> Result<()> {
         return Err(String::from_utf8_lossy(&out.stderr).into_owned());
     }
     println!("Shortcuts created in:\n{}", String::from_utf8_lossy(&out.stdout));
+    Ok(())
+}
+
+/// The Peeg icon in the sizes and folders Linux menus look in.
+#[cfg(not(windows))]
+fn icons(dir: &Path) -> Result<()> {
+    for size in [16, 24, 32, 48, 64, 96, 128, 256] {
+        let to = dir.join(format!("{size}x{size}")).join("apps");
+        let png = icon_png(size).ok_or("peeg.ico lacks a size")?;
+        ctx(std::fs::create_dir_all(&to), || format!("can't create {}", to.display()))?;
+        ctx(std::fs::write(to.join("peeg-browser.png"), png), || "can't write an icon".into())?;
+    }
     Ok(())
 }

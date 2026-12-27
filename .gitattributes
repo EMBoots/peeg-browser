@@ -1,0 +1,3 @@
+# The .deb's files must keep Unix line endings, also when checked out on Windows.
+installer/linux/* text eol=lf
+tests/* text eol=lf

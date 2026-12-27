@@ -1,0 +1,11 @@
+# Newer Ubuntu kernels (Linux Mint 22) only let programs with a profile use the kernel feature the
+# engine's sandbox is built on. This gives it to Peeg's engine and restricts nothing else.
+# Mozilla recommends the same for Firefox when it's installed in a home folder.
+abi <abi/4.0>,
+include <tunables/global>
+
+profile peeg-browser @{HOME}/.local/share/peeg-browser/engine/{peeg-browser,firefox-bin} flags=(unconfined) {
+  userns,
+
+  include if exists <local/peeg-browser>
+}

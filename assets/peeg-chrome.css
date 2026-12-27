@@ -31,8 +31,8 @@
   --peeg-on-yellow: #1d1f23; /* text on yellow */
   --peeg-yellow-fill: #ffcd05; /* behind that text: Peeg yellow in both themes */
   --peeg-shadow: rgba(0, 0, 0, .6);
-  --peeg-font: Inter, "Segoe UI", system-ui, sans-serif;
-  --peeg-mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+  --peeg-font: Inter, "Segoe UI", Ubuntu, system-ui, sans-serif;
+  --peeg-mono: "JetBrains Mono", ui-monospace, Consolas, "Ubuntu Mono", monospace;
 }
 
 @media (prefers-color-scheme: light) {
@@ -352,6 +352,16 @@ tooltip {
   padding: 3px 7px !important;
   font-size: 11px !important;
 }
+/* Linux without a compositor (e.g. Xfce or MATE with it turned off) can't show see-through corners or
+   soft shadows: menus are plain rectangles there */
+@media (-moz-platform: linux) and (not (-moz-gtk-csd-transparency-available)) {
+  panel, menupopup, tooltip {
+    --panel-border-radius: 0px !important;
+    --panel-box-shadow: none !important;
+    border-radius: 0 !important;
+  }
+}
+
 
 
 /* things Peeg doesn't use: the account sign-in promo (shown only when not signed in; a signed-in
@@ -437,7 +447,8 @@ findbar { background: var(--peeg-hdr) !important; border-top: 1px solid var(--pe
 
 /* ------------------------------------------------------------ motion
    Short, and one curve everywhere: quick start, soft landing. Colours fade, things that appear
-   slide a few pixels into place. Off when Windows' "Animation effects" setting is off. */
+   slide a few pixels into place. Off when the system's animations are off. */
+/* (Windows: "Animation effects". Linux Mint: "Effects".) */
 @media (prefers-reduced-motion: no-preference) {
   :root {
     --peeg-ease: cubic-bezier(.2, .8, .2, 1);

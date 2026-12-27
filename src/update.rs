@@ -9,16 +9,11 @@
 //! Progress goes to `updates\state.json`, which the browser's Update button reads.
 
 use crate::net;
-use crate::{engine, version_newer, Layout, Result, REPO, VERSION};
+use crate::{engine, os, version_newer, Layout, Result, REPO, VERSION};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
-
-#[link(name = "kernel32")]
-extern "system" {
-    fn SetErrorMode(mode: u32) -> u32;
-}
 
 fn now() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
@@ -132,33 +127,19 @@ impl State {
 
 // ------------------------------------------------------------------ one updater at a time
 
-/// Windows holds the lock: the file is open with no sharing and deletes itself when closed, so
-/// a crash or power cut can't leave it behind.
-struct Lock(#[allow(dead_code)] fs::File);
-
 fn lock_path(layout: &Layout) -> PathBuf {
     layout.updates_dir().join("update.lock")
 }
 
-fn lock(layout: &Layout) -> Result<Lock> {
-    use std::os::windows::fs::OpenOptionsExt;
+/// The system holds the lock, so a crash or power cut can't leave it behind.
+pub fn lock(layout: &Layout) -> Result<os::Lock> {
     let _ = fs::create_dir_all(layout.updates_dir());
-    fs::OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(false)
-        .access_mode(0x4000_0000 | 0x0001_0000) // GENERIC_WRITE | DELETE
-        .share_mode(0)
-        .custom_flags(0x0400_0000) // FILE_FLAG_DELETE_ON_CLOSE
-        .open(lock_path(layout))
-        .map(Lock)
-        .map_err(|_| "an update is already running".into())
+    os::lock(&lock_path(layout)).ok_or_else(|| "an update is already running".into())
 }
 
 /// Is an updater installing right now (or waiting for the browser to close so it can)?
 pub fn installing(layout: &Layout) -> bool {
-    let path = lock_path(layout);
-    path.exists() && fs::File::open(&path).is_err() && State::load(layout).phase == "applying"
+    os::locked(&lock_path(layout)) && State::load(layout).phase == "applying"
 }
 
 // ------------------------------------------------------------------ GitHub releases
@@ -189,26 +170,30 @@ pub fn latest_release() -> Result<Option<Release>> {
     }
 }
 
+fn package_name(version: &str) -> String {
+    format!("{}{version}{}", os::PACKAGE.0, os::PACKAGE.1)
+}
+
 fn parse_release(json: &str) -> Result<Option<Release>> {
     let tag = net::json_str(json, "tag_name").ok_or("GitHub's answer didn't include the latest Peeg version")?;
     let urls = net::json_strs(json, "browser_download_url");
-    let Some(installer_url) = urls.iter().find(|u| u.to_lowercase().ends_with("-setup.exe")).cloned() else {
+    let Some(installer_url) = urls.iter().find(|u| u.to_lowercase().ends_with(os::PACKAGE.1)).cloned() else {
         return Ok(None);
     };
     let sums_url = urls.iter().find(|u| u.ends_with("SHA256SUMS.txt")).cloned();
     Ok(Some(Release { version: tag.trim_start_matches('v').to_string(), installer_url, sums_url }))
 }
 
-/// From a line like "<hash>  PeegBrowser-0.1.2-setup.exe".
+/// From a line like "<hash>  PeegBrowser-0.1.2-setup.exe" (or the .deb).
 fn release_from_sums(sums: &str) -> Option<Release> {
-    let version = sums.split_whitespace().find_map(|w| w.trim_start_matches('*').strip_prefix("PeegBrowser-")?.strip_suffix("-setup.exe"))?;
+    let version = sums.split_whitespace().find_map(|w| w.trim_start_matches('*').strip_prefix(os::PACKAGE.0)?.strip_suffix(os::PACKAGE.1))?;
     if version.is_empty() || !version.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-') {
         return None;
     }
     let base = format!("https://github.com/{REPO}/releases/download/v{version}");
     Some(Release {
         version: version.to_string(),
-        installer_url: format!("{base}/PeegBrowser-{version}-setup.exe"),
+        installer_url: format!("{base}/{}", package_name(version)),
         sums_url: Some(format!("{base}/SHA256SUMS.txt")),
     })
 }
@@ -282,7 +267,7 @@ pub fn download(layout: &Layout, mut report: impl FnMut(&State)) -> Result<State
             Ok(None) => return Err(s.fail(layout, "the Peeg release disappeared")),
             Err(e) => return Err(s.fail(layout, &e)),
         };
-        let file = dir.join(format!("PeegBrowser-{}-setup.exe", rel.version));
+        let file = dir.join(package_name(&rel.version));
         s.phase = "downloading".into();
         s.message = format!("Downloading Peeg {}", rel.version);
         let r = net::download(&rel.installer_url, &file, |done, total| {
@@ -318,7 +303,7 @@ pub fn download(layout: &Layout, mut report: impl FnMut(&State)) -> Result<State
 
     if s.engine_update() {
         let v = s.engine_latest.clone();
-        let file = dir.join(format!("firefox-{v}-setup.exe"));
+        let file = dir.join(os::engine_package(&v));
         s.phase = "downloading".into();
         s.message = format!("Downloading engine (Firefox {v})");
         let r = net::download(&engine::setup_url(&v), &file, |done, total| {
@@ -385,21 +370,8 @@ pub fn apply(layout: &Layout, restart: bool) -> Result<String> {
 
     let installer = s.peeg_installer.clone();
     if !installer.is_empty() && Path::new(&installer).is_file() {
-        // The installer runs silently, then its last step (`Peeg Tool repair`) calls
-        // finish_install() below, and it starts Peeg again when PEEGRESTART=1.
-        let mut cmd = Command::new(&installer);
-        cmd.args(["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-", "/CURRENTUSER"])
-            .arg(format!("/DIR={}", layout.root.display()))
-            .current_dir(layout.updates_dir());
-        if restart {
-            cmd.arg("/PEEGRESTART=1");
-        }
-        // If the file won't run, get an error back instead of a Windows message box nobody asked for.
-        let mode = unsafe { SetErrorMode(1) }; // SEM_FAILCRITICALERRORS
-        let started = cmd.spawn();
-        unsafe { SetErrorMode(mode) };
-        if let Err(e) = started {
-            let e = s.fail(layout, &format!("can't run the Peeg installer: {e}"));
+        if let Err(e) = os::install_peeg(layout, Path::new(&installer), restart) {
+            let e = s.fail(layout, &e);
             start_again(layout, restart);
             return Err(e);
         }
@@ -446,12 +418,12 @@ pub fn finish_install(layout: &Layout) {
     clean_downloads(layout);
 }
 
-/// Remove downloaded installers and partial downloads.
+/// Remove downloaded Peeg and engine packages and partial downloads.
 fn clean_downloads(layout: &Layout) {
     if let Ok(entries) = fs::read_dir(layout.updates_dir()) {
         for e in entries.flatten() {
             let name = e.file_name().to_string_lossy().to_lowercase();
-            if name.ends_with("-setup.exe") || name.ends_with(".part") {
+            if name.ends_with(os::PACKAGE.1) || name.starts_with("firefox") || name.ends_with(".part") {
                 let _ = fs::remove_file(e.path());
             }
         }
@@ -489,7 +461,7 @@ mod tests {
     #[test]
     fn a_finished_download_survives_being_offline() {
         let l = test_layout("offline");
-        let setup = l.updates_dir().join("PeegBrowser-999.0-setup.exe");
+        let setup = l.updates_dir().join(package_name("999.0"));
         fs::write(&setup, b"x").unwrap();
         let ready = State {
             phase: "ready".into(), peeg_current: VERSION.into(), peeg_latest: "999.0".into(),
@@ -514,17 +486,18 @@ mod tests {
         State { phase: "applying".into(), ..Default::default() }.save(&l);
         assert!(installing(&l));
         drop(held);
-        assert!(!installing(&l) && !lock_path(&l).exists());
+        assert!(!installing(&l));
+        assert!(cfg!(not(windows)) || !lock_path(&l).exists());
         assert!(lock(&l).is_ok());
         let _ = fs::remove_dir_all(&l.root);
     }
 
     #[test]
     fn release_from_checksum_file() {
-        let r = release_from_sums("0f3a  PeegBrowser-0.1.2-setup.exe\r\n").unwrap();
+        let r = release_from_sums("0f3a  PeegBrowser-0.1.2-setup.exe\r\n0f3b  peeg-browser_0.1.2_amd64.deb\r\n").unwrap();
         assert_eq!(r.version, "0.1.2");
-        assert!(r.installer_url.ends_with("/v0.1.2/PeegBrowser-0.1.2-setup.exe"));
-        assert!(release_from_sums("0f3a  PeegBrowser-../x-setup.exe").is_none());
+        assert!(r.installer_url.ends_with(&format!("/v0.1.2/{}", package_name("0.1.2"))));
+        assert!(release_from_sums(&format!("0f3a  {}", package_name("../x"))).is_none());
         assert!(release_from_sums("<html>nope</html>").is_none());
     }
 }

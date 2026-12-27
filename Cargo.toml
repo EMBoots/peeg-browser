@@ -1,14 +1,16 @@
 [package]
 name = "peeg-browser"
-version = "0.1.4"
+version = "0.1.5"
 edition = "2021"
-description = "Peeg Browser: a lean, Peeg-styled Firefox for Windows, with a Rust launcher, updater and profile tools"
+description = "Peeg Browser: a lean, Peeg-styled Firefox for Windows and Linux, with a Rust launcher, updater and profile tools"
 repository = "https://github.com/EMBoots/peeg-browser"
 build = "build.rs"
 
 [dependencies]
 sha2 = "0.10"
+
 # Windows' own HTTP client (WinHTTP) and signature check (WinVerifyTrust).
+[target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.59", features = [
   "Win32_Foundation",
   "Win32_Networking_WinHttp",
@@ -20,6 +22,10 @@ windows-sys = { version = "0.59", features = [
   "Win32_System_LibraryLoader",
   "Win32_System_Threading",
 ] }
+
+# Is a Firefox profile in use? (fcntl)
+[target.'cfg(not(windows))'.dependencies]
+libc = "0.2"
 
 [lib]
 name = "peeg"

@@ -16,10 +16,18 @@
 //! profile\           Peeg's own profile (used when not sharing Firefox's)
 //! updates\           update downloads and state.json (read by the Update button)
 //! ```
+//!
+//! On Linux the same two folders are `~/.local/share/peeg-browser` (with `peeg-browser` and
+//! `peeg-tool` as the programs) and `~/.config/peeg-browser`. What differs between the two
+//! systems is in `os/windows.rs` and `os/linux.rs`.
 
+#[cfg(windows)]
 pub mod brand;
 pub mod engine;
 pub mod net;
+#[cfg_attr(windows, path = "os/windows.rs")]
+#[cfg_attr(not(windows), path = "os/linux.rs")]
+pub mod os;
 pub mod profiles;
 pub mod update;
 
@@ -82,18 +90,18 @@ impl Layout {
         } else if root.join("portable").exists() || root.join("profile").is_dir() {
             root.clone()
         } else {
-            env::var_os("APPDATA").map(|a| Path::new(&a).join("Peeg Browser")).unwrap_or_else(|| root.clone())
+            os::data_dir().unwrap_or_else(|| root.clone())
         };
         Layout { root, data }
     }
 
     pub fn engine(&self) -> PathBuf { self.root.join("engine") }
-    pub fn firefox_exe(&self) -> PathBuf { self.engine().join("firefox.exe") }
-    /// The same program with Peeg's name and icon (see brand.rs). This is the one that runs.
-    pub fn peeg_exe(&self) -> PathBuf { self.engine().join("peeg.exe") }
+    pub fn firefox_exe(&self) -> PathBuf { self.engine().join(os::ENGINE) }
+    /// The same program under Peeg's name (on Windows also with its icon, see brand.rs). This is the one that runs.
+    pub fn peeg_exe(&self) -> PathBuf { self.engine().join(os::PEEG_ENGINE) }
     pub fn peeg_dir(&self) -> PathBuf { self.root.join("peeg") }
-    pub fn launcher_exe(&self) -> PathBuf { self.root.join("Peeg Browser.exe") }
-    pub fn tool_exe(&self) -> PathBuf { self.root.join("Peeg Tool.exe") }
+    pub fn launcher_exe(&self) -> PathBuf { self.root.join(os::LAUNCHER) }
+    pub fn tool_exe(&self) -> PathBuf { self.root.join(os::TOOL) }
     pub fn own_profile(&self) -> PathBuf { self.data.join("profile") }
     pub fn config_file(&self) -> PathBuf { self.data.join("peeg.ini") }
     pub fn updates_dir(&self) -> PathBuf { self.data.join("updates") }
@@ -148,7 +156,7 @@ impl Layout {
 
     fn write_profile_setting(&self, value: &str) -> Result<()> {
         let text = format!(
-            "# Peeg Browser settings. Change with \"Peeg Tool.exe\", or edit by hand.\n\
+            "# Peeg Browser settings. Change with Peeg Tool, or edit by hand.\n\
              # profile = which profile Peeg opens:\n\
              #   firefox  Firefox's default profile, shared with Firefox (the default)\n\
              #   profile  Peeg's own separate profile\n\
@@ -194,8 +202,11 @@ pub fn copy_dir(src: &Path, dst: &Path) -> io::Result<u64> {
     let mut bytes = 0;
     for entry in fs::read_dir(src)? {
         let entry = entry?;
+        if entry.file_type()?.is_symlink() && !entry.path().exists() {
+            continue; // a link to nothing
+        }
         let to = dst.join(entry.file_name());
-        if entry.file_type()?.is_dir() {
+        if fs::metadata(entry.path())?.is_dir() {
             bytes += copy_dir(&entry.path(), &to)?;
         } else {
             bytes += fs::copy(entry.path(), &to)?;
@@ -217,6 +228,15 @@ pub fn version_newer(a: &str, b: &str) -> bool {
 
 // ------------------------------------------------------------------ Peeg's files inside the engine
 
+/// One size of the Peeg icon as a PNG (peeg.ico holds PNGs).
+pub fn icon_png(size: u32) -> Option<&'static [u8]> {
+    let count = u16::from_le_bytes(ICON[4..6].try_into().unwrap()) as usize;
+    (0..count).map(|i| &ICON[6 + 16 * i..22 + 16 * i]).find(|e| if e[0] == 0 { 256 } else { e[0] as u32 } == size).map(|e| {
+        let num = |at: usize| u32::from_le_bytes(e[at..at + 4].try_into().unwrap()) as usize;
+        &ICON[num(12)..num(12) + num(8)]
+    })
+}
+
 fn write_if_changed(path: &Path, data: &[u8]) -> Result<bool> {
     if fs::read(path).map(|d| d == data).unwrap_or(false) {
         return Ok(false);
@@ -237,18 +257,25 @@ pub fn apply_peeg_files(layout: &Layout) -> Result<usize> {
         .replace("{{LOGO}}", &base64(LOGO))
         .replace("{{VERSION}}", VERSION)
         .replace("{{ENGINE}}", &engine::version_of(&e).unwrap_or_default());
-    let files: [(PathBuf, &[u8]); 10] = [
+    let mut files: Vec<(PathBuf, &[u8])> = vec![
         (p.join("welcome.html"), welcome.as_bytes()),
         (e.join("defaults").join("pref").join("autoconfig.js"), AUTOCONFIG.as_bytes()),
         (e.join("peeg.cfg"), PEEG_CFG.as_bytes()),
         (e.join("distribution").join("policies.json"), POLICIES.as_bytes()),
-        (e.join("browser").join("chrome").join("icons").join("default").join("main-window.ico"), ICON),
-        (e.join("chrome").join("icons").join("default").join("main-window.ico"), ICON),
         (p.join("peeg-chrome.css"), CHROME_CSS.as_bytes()),
         (p.join("peeg-logo.png"), LOGO),
         (p.join("peeg.ico"), ICON),
         (p.join("version.txt"), VERSION.as_bytes()),
     ];
+    // The engine's window icons.
+    if cfg!(windows) {
+        files.push((e.join("browser/chrome/icons/default/main-window.ico"), ICON));
+        files.push((e.join("chrome/icons/default/main-window.ico"), ICON));
+    } else {
+        for size in [16, 32, 48, 64, 128] {
+            files.extend(icon_png(size).map(|png| (e.join(format!("browser/chrome/icons/default/default{size}.png")), png)));
+        }
+    }
     let mut n = 0;
     for (path, data) in files {
         if write_if_changed(&path, data)? {
@@ -269,6 +296,15 @@ mod tests {
         assert_eq!(base64(b"fo"), "Zm8=");
         assert_eq!(base64(b"foo"), "Zm9v");
         assert_eq!(base64(b"foobar"), "Zm9vYmFy");
+    }
+
+    #[test]
+    fn icon_sizes() {
+        for size in [16u32, 32, 48, 64, 128, 256] {
+            let png = icon_png(size).unwrap();
+            assert!(png.starts_with(b"\x89PNG") && png[16..20] == size.to_be_bytes(), "{size}");
+        }
+        assert!(icon_png(17).is_none());
     }
 
     #[test]

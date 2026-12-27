@@ -1,0 +1,10 @@
+#!/bin/sh
+set -e
+
+# Only where this kind of profile is understood (AppArmor 4: Mint 22, LMDE 7). Older systems don't need it.
+if [ "$1" = configure ] && [ -f /etc/apparmor.d/abi/4.0 ]; then
+    cp /usr/share/peeg-browser/apparmor /etc/apparmor.d/peeg-browser
+    if [ -d /sys/kernel/security/apparmor ] && command -v apparmor_parser >/dev/null; then
+        apparmor_parser -r -T -W /etc/apparmor.d/peeg-browser || true
+    fi
+fi

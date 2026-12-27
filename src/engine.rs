@@ -2,18 +2,15 @@
 //! unpacked into `engine.new`, then swapped in while the browser is closed.
 
 use crate::net;
-use crate::{apply_peeg_files, copy_dir, ctx, Layout, Result};
+use crate::{apply_peeg_files, copy_dir, ctx, os, Layout, Result};
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::thread;
 use std::time::{Duration, Instant};
 
 const PRODUCT_DETAILS: &str = "https://product-details.mozilla.org/1.0/firefox_versions.json";
 const RELEASES: &str = "https://download-installer.cdn.mozilla.net/pub/firefox/releases";
-/// Used by the installer for the first download; it redirects to the latest signed full installer.
-pub const LATEST_SETUP_URL: &str = "https://download.mozilla.org/?product=firefox-latest-ssl&os=win64&lang=en-US";
 
 /// Engine language. Override with PEEG_ENGINE_LANG (e.g. "de", "en-GB").
 pub fn lang() -> String {
@@ -47,21 +44,17 @@ pub fn latest_version() -> Result<String> {
     net::json_str(&json, "LATEST_FIREFOX_VERSION").ok_or_else(|| "Mozilla's version list didn't include the latest Firefox".into())
 }
 
-fn setup_name(version: &str) -> String {
-    format!("Firefox Setup {version}.exe")
-}
-
 pub fn setup_url(version: &str) -> String {
-    format!("{RELEASES}/{version}/win64/{}/{}", lang(), setup_name(version).replace(' ', "%20"))
+    format!("{RELEASES}/{version}/{}/{}/{}", os::ENGINE_PLATFORM, lang(), os::engine_package(version).replace(' ', "%20"))
 }
 
-/// Check a Firefox installer: signed by Mozilla, and (when the version is known) matching
+/// Check a downloaded Firefox: signed by Mozilla, and (when the version is known) matching
 /// the SHA-512 Mozilla publishes for that release.
 pub fn verify_setup(file: &Path, version: Option<&str>) -> Result<()> {
-    net::verify_signature(file, "Mozilla Corporation")?;
+    os::verify_engine_file(file, version)?;
     if let Some(v) = version {
-        let sums = net::get_text(&format!("{RELEASES}/{v}/SHA512SUMS"))?;
-        let want_path = format!("win64/{}/{}", lang(), setup_name(v));
+        let sums = os::engine_sums(&format!("{RELEASES}/{v}"))?;
+        let want_path = format!("{}/{}/{}", os::ENGINE_PLATFORM, lang(), os::engine_package(v));
         let want = sums
             .lines()
             .find_map(|l| {
@@ -76,50 +69,25 @@ pub fn verify_setup(file: &Path, version: Option<&str>) -> Result<()> {
     Ok(())
 }
 
-/// Unpack a Firefox installer into `engine.new`. Returns the engine version.
+/// Unpack a downloaded Firefox into `engine.new`. Returns the engine version.
 pub fn stage_from_setup(setup: &Path, layout: &Layout) -> Result<String> {
     let extract = layout.root.join("engine.extract");
     let staged = layout.root.join("engine.new");
     let _ = fs::remove_dir_all(&extract);
     let _ = fs::remove_dir_all(&staged);
-    let status = Command::new(setup)
-        .arg(format!("/ExtractDir={}", extract.display()))
-        .status()
-        .map_err(|e| format!("can't unpack the engine: {e}"))?;
-    let core = extract.join("core");
-    if !status.success() || !core.join("firefox.exe").is_file() {
+    let core = os::unpack_engine(setup, &extract).inspect_err(|_| {
         let _ = fs::remove_dir_all(&extract);
-        return Err("unpacking the engine failed".into());
-    }
+    })?;
     ctx(fs::rename(&core, &staged), || "can't move the unpacked engine".into())?;
     let _ = fs::remove_dir_all(&extract);
     version_of(&staged).ok_or_else(|| "the unpacked engine has no version".into())
-}
-
-/// True once nothing is running from `engine\` (Windows won't rename a folder with open files).
-pub fn engine_free(layout: &Layout) -> bool {
-    let engine = layout.engine();
-    if !engine.exists() {
-        return true;
-    }
-    let probe = layout.root.join("engine.probe");
-    if fs::rename(&engine, &probe).is_ok() {
-        // Put it straight back; retry briefly if a virus scanner grabbed it in between.
-        for _ in 0..50 {
-            if fs::rename(&probe, &engine).is_ok() {
-                return true;
-            }
-            thread::sleep(Duration::from_millis(100));
-        }
-    }
-    false
 }
 
 /// Wait up to `secs` for the browser to close.
 pub fn wait_engine_free(layout: &Layout, secs: u64) -> bool {
     let start = Instant::now();
     loop {
-        if engine_free(layout) {
+        if os::engine_free(layout) {
             return true;
         }
         if start.elapsed() > Duration::from_secs(secs) {
@@ -138,7 +106,7 @@ pub fn swap_in_staged(layout: &Layout) -> Result<()> {
     let engine = layout.engine();
     let staged = layout.root.join("engine.new");
     let old = layout.root.join("engine.old");
-    if !staged.join("firefox.exe").is_file() {
+    if !staged.join(os::ENGINE).is_file() {
         return Err("no engine update is waiting".into());
     }
     let _ = fs::remove_dir_all(&old);
@@ -157,7 +125,7 @@ pub fn swap_in_staged(layout: &Layout) -> Result<()> {
 /// Download, check and install the latest engine (first install, or `Peeg Tool engine install`).
 pub fn install_latest(layout: &Layout, progress: impl FnMut(u64, Option<u64>)) -> Result<String> {
     let v = latest_version()?;
-    let file = layout.updates_dir().join(format!("firefox-{v}-setup.exe"));
+    let file = layout.updates_dir().join(os::engine_package(&v));
     net::download(&setup_url(&v), &file, progress)?;
     let r = install_from_setup(&file, Some(&v), layout);
     let _ = fs::remove_file(&file);
@@ -166,7 +134,8 @@ pub fn install_latest(layout: &Layout, progress: impl FnMut(u64, Option<u64>)) -
 
 /// Check and install from an already-downloaded Firefox installer.
 pub fn install_from_setup(setup: &Path, version: Option<&str>, layout: &Layout) -> Result<String> {
-    verify_setup(setup, version)?;
+    let named = os::package_version(setup);
+    verify_setup(setup, version.or(named.as_deref()))?;
     let v = stage_from_setup(setup, layout)?;
     swap_in_staged(layout)?;
     Ok(v)
@@ -178,12 +147,8 @@ pub fn find_installed_firefox() -> Option<PathBuf> {
     if let Ok(dir) = env::var("PEEG_FIREFOX_DIR") {
         candidates.push(PathBuf::from(dir));
     }
-    for var in ["ProgramFiles", "ProgramW6432", "ProgramFiles(x86)", "LOCALAPPDATA"] {
-        if let Ok(base) = env::var(var) {
-            candidates.push(Path::new(&base).join("Mozilla Firefox"));
-        }
-    }
-    candidates.into_iter().find(|d| d.join("firefox.exe").is_file())
+    candidates.extend(os::installed_firefox_dirs());
+    candidates.into_iter().find(|d| d.join(os::ENGINE).is_file())
 }
 
 /// Copy the installed Firefox in as the engine (works offline).

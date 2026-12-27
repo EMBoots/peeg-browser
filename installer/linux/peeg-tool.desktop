@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Peeg Tool
+Comment=Updates, import from Firefox, profiles
+Exec=peeg-tool
+Icon=peeg-browser
+Terminal=true
+Categories=Network;Settings;
