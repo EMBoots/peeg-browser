@@ -137,6 +137,8 @@ fn system(program: &str) -> Command {
 
 fn zenity(args: &[&str]) -> Command {
     let mut cmd = Command::new("zenity");
+    // Draw without the graphics driver: with a flaky one, newer versions show an empty window.
+    cmd.env("GSK_RENDERER", "cairo");
     cmd.args(args).args(["--title=Peeg Browser", "--width=420"]).stdout(Stdio::null()).stderr(Stdio::null());
     cmd
 }

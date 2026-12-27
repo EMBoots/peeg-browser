@@ -95,13 +95,16 @@ class Browser:
     """Marionette connection, browser-window context."""
 
     def __init__(self, secs=60):
-        self.sock = wait("the browser answers", lambda: socket.create_connection(("127.0.0.1", 2828), 2), secs)
-        self.sock.settimeout(40)
         self.id = 0
-        self.recv()
+        wait("the browser answers", self.connect, secs)
+        self.sock.settimeout(40)
         self.cmd("WebDriver:NewSession", {"capabilities": {}})
         self.cmd("Marionette:SetContext", {"value": "chrome"})
         wait("Peeg's status bar", lambda: self.js("return !!document.getElementById('peeg-statusbar')"), 30)
+
+    def connect(self):
+        self.sock = socket.create_connection(("127.0.0.1", 2828), 2)
+        return self.recv()  # it hangs up while it's still busy with the previous connection
 
     def recv(self):
         n = b""
@@ -332,12 +335,9 @@ def shares_firefox():
     assert not main_processes()
     fcntl.lockf(lock, fcntl.LOCK_UN)
     lock.close()
-    # Click Retry: the right-hand button at the bottom.
+    # Retry is the default button.
     win = subprocess.run(["xdotool", "search", "--onlyvisible", "--name", "Peeg Browser"], capture_output=True, text=True).stdout.split()[-1]
-    geo = dict(l.split("=") for l in subprocess.run(["xdotool", "getwindowgeometry", "--shell", win], capture_output=True, text=True).stdout.split())
-    x, y, w, h = (int(geo[k]) for k in ("X", "Y", "WIDTH", "HEIGHT"))
-    print("    dialog at", x, y, w, h)
-    subprocess.run(["xdotool", "mousemove", str(x + w * 3 // 4), str(y + h - 24), "click", "1"], check=True)
+    subprocess.run(["xdotool", "windowfocus", "--sync", win, "key", "Return"], check=True, timeout=20)
     b = Browser()
     assert b.js("return Services.dirsvc.get('ProfD', Ci.nsIFile).path") == prof
     # The open browser holds the lock our check looks at, and starting again still goes to its window.
