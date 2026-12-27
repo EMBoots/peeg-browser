@@ -267,13 +267,15 @@ pub fn apply_peeg_files(layout: &Layout) -> Result<usize> {
         (p.join("peeg.ico"), ICON),
         (p.join("version.txt"), VERSION.as_bytes()),
     ];
-    // The engine's window icons.
+    // The engine's window icons. On Linux these are used when the system has no icon called peeg-browser.
     if cfg!(windows) {
         files.push((e.join("browser/chrome/icons/default/main-window.ico"), ICON));
         files.push((e.join("chrome/icons/default/main-window.ico"), ICON));
     } else {
         for size in [16, 32, 48, 64, 128] {
-            files.extend(icon_png(size).map(|png| (e.join(format!("browser/chrome/icons/default/default{size}.png")), png)));
+            for name in ["default", "peeg-browser"] {
+                files.extend(icon_png(size).map(|png| (e.join(format!("browser/chrome/icons/default/{name}{size}.png")), png)));
+            }
         }
     }
     let mut n = 0;

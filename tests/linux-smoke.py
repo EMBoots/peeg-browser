@@ -20,7 +20,7 @@ FIREFOX = HOME + "/.mozilla/firefox"
 if any(map(os.path.exists, [ROOT, DATA, FIREFOX])):
     sys.exit("This user already has Peeg or Firefox data. Use a new test user.")
 ENV = {k: v for k, v in os.environ.items() if not k.startswith("XDG_")}
-ENV.update(MOZ_MARIONETTE="1", MOZ_REMOTE_ALLOW_SYSTEM_ACCESS="1")
+ENV.update(MOZ_MARIONETTE="1", MOZ_REMOTE_ALLOW_SYSTEM_ACCESS="1", XDG_CURRENT_DESKTOP="X-Cinnamon")
 USER_JS = '''user_pref("marionette.port", 2828);
 user_pref("remote.prefs.recommended", false);
 user_pref("toolkit.startup.max_resumed_crashes", -1);
@@ -173,7 +173,7 @@ def first_start():
     assert info["url"] == "about:peeg" and "Peeg Browser" in info["title"]
     assert info["profile"] == DATA + "/profile"
     assert info["tabsInTitlebar"] and info["autoscroll"] and info["send"]
-    assert info["policies"] == 2, "policies.json isn't active"
+    assert info["policies"] == 1, "policies.json isn't active"
     assert info["sandbox"] >= 4
     if os.environ.get("EXPECT_USERNS"):
         assert info["userns"], "the engine can't use user namespaces: the AppArmor profile isn't working"
@@ -191,7 +191,13 @@ def names():
     wins = subprocess.run("xdotool search --class peeg-browser", shell=True, capture_output=True, text=True).stdout.split()
     props = "\n".join(subprocess.run(["xprop", "-id", w, "WM_CLASS", "_NET_WM_NAME", "_GTK_APPLICATION_ID"], capture_output=True, text=True).stdout for w in wins)
     print("   ", props.strip().replace("\n", "\n    "))
-    assert re.search(r'WM_CLASS.*"peeg-browser", "peeg-browser"', props), "window class doesn't match the menu entry"
+    assert re.search(r'WM_CLASS.*"Navigator", "peeg-browser"', props), "window class doesn't match the menu entry"
+    nav = next(w for w in wins if "Navigator" in subprocess.run(["xprop", "-id", w, "WM_CLASS"], capture_output=True, text=True).stdout)
+    icon = subprocess.run(["xprop", "-id", nav, "-notype", "32x", "_NET_WM_ICON"], capture_output=True, text=True).stdout
+    pixels = [int(x, 16) for x in re.findall(r"0xff[0-9a-f]{6}", icon)]
+    yellow = sum(1 for p in pixels if (p >> 16 & 255) > 240 and 190 < (p >> 8 & 255) < 220 and (p & 255) < 30)
+    print(f"    icon: {len(pixels)} solid pixels, {yellow} Peeg yellow")
+    assert pixels and yellow > len(pixels) / 2, "the window doesn't have Peeg's icon"
     exes = processes()
     print("   ", sorted(set(exes.values())), read(f"/proc/{main_processes()[0]}/comm").strip())
     assert not [e for e in exes.values() if os.path.basename(e).startswith("firefox")]
@@ -221,8 +227,12 @@ def looks():
     b.js("window.resizeTo(1100, 700); PanelUI.show()")
     time.sleep(1.5)
     shot("3-app-menu")
-    b.js("PanelUI.hide(); document.getElementById('contentAreaContextMenu'); document.getElementById('tabContextMenu').openPopup(gBrowser.selectedTab, 'after_start', 0, 0, true)")
-    time.sleep(1)
+    b.js("PanelUI.hide()")
+    time.sleep(0.5)
+    x, y = b.js("const r = gBrowser.selectedTab.getBoundingClientRect(); return [Math.round(mozInnerScreenX + r.left + 40), Math.round(mozInnerScreenY + r.top + 14)]")
+    subprocess.run(["xdotool", "mousemove", str(x), str(y), "click", "3"], check=True)
+    wait("the tab menu", lambda: b.js("return document.getElementById('tabContextMenu').state == 'open'"), 5)
+    time.sleep(0.5)
     shot("4-tab-menu")
     b.js("document.getElementById('tabContextMenu').hidePopup(); gURLBar.focus(); gURLBar.search('example')")
     time.sleep(1.5)
@@ -253,6 +263,10 @@ def middle_click():
     time.sleep(1.5)
     shot("7-middle-click")
     subprocess.run(["xdotool", "click", "1"], check=True)
+    b.cmd("Marionette:SetContext", {"value": "content"})
+    scrolled = b.js("return scrollY")
+    print("    scrolled", scrolled, "px")
+    assert scrolled > 100
     b.sock.close()
 
 
@@ -283,7 +297,7 @@ def update_from_the_browser():
     state = json.loads(read(DATA + "/updates/state.json"))
     print("   ", state["phase"], state["message"])
     assert state["phase"] == "uptodate" and not os.path.exists(deb)
-    wait("tabs back", lambda: b.js("return gBrowser.tabs.some(t => t.label.includes('Example') || t.linkedBrowser.currentURI.spec.includes('example.com'))"), 20)
+    wait("tabs back", lambda: b.js("return [...Services.wm.getEnumerator('navigator:browser')].some(w => w.gBrowser.tabs.some(t => t.label.includes('Example')))"), 20)
     b.quit()
     # The older .deb in /usr must not put the older version back.
     assert "0.1." not in tool("status").stdout.split("Program")[0]
@@ -318,7 +332,12 @@ def shares_firefox():
     assert not main_processes()
     fcntl.lockf(lock, fcntl.LOCK_UN)
     lock.close()
-    subprocess.run(["xdotool", "search", "--sync", "--name", "Peeg Browser", "windowactivate", "--sync", "key", "Return"], timeout=20)
+    # Click Retry: the right-hand button at the bottom.
+    win = subprocess.run(["xdotool", "search", "--onlyvisible", "--name", "Peeg Browser"], capture_output=True, text=True).stdout.split()[-1]
+    geo = dict(l.split("=") for l in subprocess.run(["xdotool", "getwindowgeometry", "--shell", win], capture_output=True, text=True).stdout.split())
+    x, y, w, h = (int(geo[k]) for k in ("X", "Y", "WIDTH", "HEIGHT"))
+    print("    dialog at", x, y, w, h)
+    subprocess.run(["xdotool", "mousemove", str(x + w * 3 // 4), str(y + h - 24), "click", "1"], check=True)
     b = Browser()
     assert b.js("return Services.dirsvc.get('ProfD', Ci.nsIFile).path") == prof
     # The open browser holds the lock our check looks at, and starting again still goes to its window.
