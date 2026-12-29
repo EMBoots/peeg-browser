@@ -267,6 +267,7 @@ def update_from_the_browser():
 @test
 def restart():
     """The browser restarts itself (as after an add-on update), and a link starts it when it's closed"""
+    subprocess.run(["open", ROOT], check=True)
     b = Browser()
     old, profile = main_processes(), b.js("return Services.dirsvc.get('ProfD', Ci.nsIFile).path")
     b.js("setTimeout(() => Services.startup.quit(Ci.nsIAppStartup.eAttemptQuit | Ci.nsIAppStartup.eRestart), 100)")
