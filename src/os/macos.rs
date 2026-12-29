@@ -4,7 +4,7 @@
 //! ```text
 //! Peeg Browser.app/Contents/
 //!   Info.plist                name, icon, file types (Mozilla's, with Peeg's name)
-//!   MacOS/peeg-browser        launcher: what macOS starts
+//!   MacOS/Peeg Browser        launcher: what macOS starts (questions about the camera show this name)
 //!   MacOS/peeg-tool           Peeg Tool
 //!   MacOS/peeg-engine         copy of `firefox` with its own signature (see macho.rs)
 //!   MacOS/firefox, XUL, …     Mozilla's files, unchanged
@@ -33,7 +33,7 @@ use std::time::Duration;
 
 // ------------------------------------------------------------------ names
 
-pub const LAUNCHER: &str = "Contents/MacOS/peeg-browser";
+pub const LAUNCHER: &str = "Contents/MacOS/Peeg Browser";
 pub const TOOL: &str = "Contents/MacOS/peeg-tool";
 /// Mozilla's program and Peeg's copy of it.
 pub const ENGINE: &str = "firefox";
@@ -205,7 +205,7 @@ fn info_plist(text: &str) -> Result<String> {
     let mut out = text.replace(">Firefox ", ">Peeg Browser ").replace("within Firefox ", "within Peeg Browser ");
     let about = format!("Peeg Browser {VERSION}");
     for (key, value) in [
-        ("CFBundleExecutable", "peeg-browser"),
+        ("CFBundleExecutable", "Peeg Browser"),
         ("CFBundleName", "Peeg Browser"),
         ("CFBundleIdentifier", APP_ID),
         ("CFBundleIconFile", "peeg.icns"),
@@ -501,7 +501,7 @@ mod tests {
     #[test]
     fn renames_the_app() {
         let out = info_plist(PLIST).unwrap();
-        for (key, value) in [("CFBundleName", "Peeg Browser"), ("CFBundleExecutable", "peeg-browser"), ("CFBundleIdentifier", APP_ID), ("CFBundleTypeName", "HTML")] {
+        for (key, value) in [("CFBundleName", "Peeg Browser"), ("CFBundleExecutable", "Peeg Browser"), ("CFBundleIdentifier", APP_ID), ("CFBundleTypeName", "HTML")] {
             assert_eq!(&out[value_of(&out, key).unwrap()], value);
         }
         assert!(!out.contains("Firefox") && !out.contains("AppIcon") && !out.contains("CFBundleIconName"));

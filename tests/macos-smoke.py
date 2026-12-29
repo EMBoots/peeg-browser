@@ -66,6 +66,12 @@ def script(text):
     return out
 
 
+def dock(name="Peeg Browser"):
+    """How many icons this app has in the Dock."""
+    names = script('tell application "System Events" to tell process "Dock" to get name of every UI element of list 1')
+    return names.split(", ").count(name)
+
+
 def mouse(b, kind, x, y, button=0):
     """A real mouse event at this place on the screen (in the page's units)."""
     n = {"down": "BUTTON_DOWN", "up": "BUTTON_UP", "move": "MOVE"}[kind]
@@ -132,7 +138,7 @@ def diagnose():
     """The browser didn't come up: what does it say?"""
     print("   running:", processes())
     with open(args.shots + "/start.log", "w+") as out:
-        p = subprocess.Popen([PROGRAMS + "/peeg-browser"], stdout=out, stderr=out, stdin=subprocess.DEVNULL)
+        p = subprocess.Popen([PROGRAMS + "/Peeg Browser"], stdout=out, stderr=out, stdin=subprocess.DEVNULL)
         time.sleep(12)
         print("   exit code:", p.poll(), processes())
         print(read(out.name)[-4000:])
@@ -152,10 +158,10 @@ def names():
     exes = processes()
     print("   ", sorted(set(os.path.basename(e) for e in exes.values())))
     assert len(main_processes()) == 1 and PROGRAMS + "/peeg-engine" in exes.values()
-    assert PROGRAMS + "/peeg-browser" not in exes.values(), "the launcher should have become the engine"
+    assert PROGRAMS + "/Peeg Browser" not in exes.values(), "the launcher should have become the engine"
     assert sh("codesign", "--verify", "--strict", PROGRAMS + "/peeg-engine") == ""
     print("   ", sh("codesign", "-dv", PROGRAMS + "/peeg-engine").replace("\n", "\n    "))
-    for key, value in ("CFBundleName", "Peeg Browser"), ("CFBundleIconFile", "peeg.icns"), ("CFBundleExecutable", "peeg-browser"):
+    for key, value in ("CFBundleName", "Peeg Browser"), ("CFBundleIconFile", "peeg.icns"), ("CFBundleExecutable", "Peeg Browser"):
         assert sh("plutil", "-extract", key, "raw", ROOT + "/Contents/Info.plist") == value
     assert "PNG" in sh("sh", "-c", f"sips -s format png '{RES}/peeg.icns' --out '{args.shots}/icon.png' && file '{args.shots}/icon.png'")
     menus = script(f'tell application "System Events" to tell (first process whose bundle identifier is "{APP_ID}") to get name of every menu item of menu 1 of menu bar item 2 of menu bar 1')
@@ -239,11 +245,17 @@ def restart():
     b = Browser()
     assert b.js("return Services.dirsvc.get('ProfD', Ci.nsIFile).path") == profile
     assert len(main_processes()) == 1 and processes()[main_processes()[0]].endswith("peeg-engine")
+    icons = [dock()]
     b.quit()
+    time.sleep(2)
+    icons.append(dock())
     subprocess.run(["open", "-a", ROOT, "https://example.com/?closed"], check=True)
     b = Browser()
     wait("the link", lambda: b.js("return [...Services.wm.getEnumerator('navigator:browser')].some(w => w.gBrowser.tabs.some(t => t.linkedBrowser.currentURI.spec.endsWith('?closed')))"), 30)
+    icons.append(dock())
     b.sock.close()
+    shot("7b-dock")
+    assert icons == [1, 1, 1], f"icons in the Dock after a restart, closing, and opening again: {icons}"
 
 
 @test

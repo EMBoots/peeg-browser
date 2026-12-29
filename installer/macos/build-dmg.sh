@@ -16,13 +16,13 @@ app="$root/Install Peeg Browser.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 
 both() { lipo -create "target/aarch64-apple-darwin/release/$1" "target/x86_64-apple-darwin/release/$1" -output "$app/Contents/MacOS/$2"; }
-both peeg peeg-browser
+both peeg "Peeg Browser"
 both peeg-tool peeg-tool
 # Not signed by an Apple-registered developer ("-"): the signature only shows the files are undamaged.
-codesign --force --sign - --identifier io.github.emboots.peeg-browser.launcher "$app/Contents/MacOS/peeg-browser"
+codesign --force --sign - --identifier io.github.emboots.peeg-browser.launcher "$app/Contents/MacOS/Peeg Browser"
 codesign --force --sign - --identifier io.github.emboots.peeg-browser.tool "$app/Contents/MacOS/peeg-tool"
 # What the installer runs is the launcher too; its signature covers this app, so it's a separate copy.
-cp "$app/Contents/MacOS/peeg-browser" "$app/Contents/MacOS/install"
+cp "$app/Contents/MacOS/Peeg Browser" "$app/Contents/MacOS/install"
 "$app/Contents/MacOS/peeg-tool" icns "$app/Contents/Resources/peeg.icns"
 sed "s/@VERSION@/$version/" installer/macos/Info.plist > "$app/Contents/Info.plist"
 plutil -lint "$app/Contents/Info.plist"
