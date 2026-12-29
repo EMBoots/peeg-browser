@@ -15,9 +15,9 @@ def sh(c, secs=120):
 def pids():
     return [int(l.split(None, 1)[0]) for l in sh("ps -axo pid=,comm=").splitlines() if l.endswith(("MacOS/peeg-engine", "MacOS/firefox"))]
 Browser.main_processes = staticmethod(pids)
-def dock():
+def dock(name="Peeg Browser"):
     time.sleep(3)
-    return sh("""osascript -e 'tell application "System Events" to tell process "Dock" to get name of every UI element of list 1'""").split(", ").count("Peeg Browser")
+    return sh("""osascript -e 'tell application "System Events" to tell process "Dock" to get name of every UI element of list 1'""").split(", ").count(name)
 def clean():
     sh("pkill peeg-engine; sleep 3; defaults delete com.apple.dock recent-apps; killall Dock; sleep 5")
 def restart(b):
@@ -51,14 +51,47 @@ def patched(changes, f):
         finally:
             open(PLIST, "wb").write(data); sh(f"touch '{APP}'; {LSREG} -f '{APP}'")
     return g
-print("registered:", sh(f"{LSREG} -dump | grep -E '^path: .*Peeg'"))
-report("1-open-close-only", cycle(f"open '{APP}'", 3, False))
-report("2-direct-engine-as-main", patched({"CFBundleExecutable": "peeg-engine"}, cycle(f"open '{APP}' --args -profile '{PROF}'")))
-report("3-one-instance", patched({"LSMultipleInstancesProhibited": True}, cycle(f"open '{APP}'")))
-def pinned(n):
-    sh("""defaults write com.apple.dock persistent-apps -array-add '<dict><key>tile-data</key><dict><key>file-data</key><dict><key>_CFURLString</key><string>/Applications/Peeg Browser.app</string><key>_CFURLStringType</key><integer>0</integer></dict></dict></dict>'; killall Dock; sleep 5""")
-    n.append(dock())
-    cycle(f"open '{APP}'")(n)
-if os.uname().machine == "arm64":
-    report("5-engine-from-shell", lambda n: [cycle(f"open '{APP}'", 1, False)(n), subprocess.Popen([ENGINE, "-profile", PROF], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env={**os.environ, "MOZ_MARIONETTE": "1", "MOZ_REMOTE_ALLOW_SYSTEM_ACCESS": "1"}), Browser().sock.close(), n.append(dock())])
-report("4-pinned", pinned)
+class Fx(Browser):
+    def __init__(self):
+        self.id = 0
+        wait("Firefox answers", self.connect, 60)
+        self.sock.settimeout(40)
+        self.cmd("WebDriver:NewSession", {"capabilities": {}})
+        self.cmd("Marionette:SetContext", {"value": "chrome"})
+def stock(n):
+    write(PROF + "-fx/user.js", USER_JS)
+    start = f"open /Applications/Firefox.app --args -profile '{PROF}-fx'"
+    sh(start); b = Fx(); n.append(dock("Firefox")); b.quit(); n.append(dock("Firefox"))
+    sh(start); b = Fx(); n.append(dock("Firefox"))
+    b.js("setTimeout(() => Services.startup.quit(Ci.nsIAppStartup.eAttemptQuit | Ci.nsIAppStartup.eRestart), 100)"); b.sock.close(); time.sleep(5)
+    b = Fx(); n.append(dock("Firefox")); b.quit(); n.append(dock("Firefox"))
+def reopened_after(delay):
+    def f(n):
+        sh(f"open '{APP}'"); b = Browser(); n.append(dock()); b.quit()
+        time.sleep(delay)
+        sh(f"open '{APP}'"); b = Browser(); n.append(dock()); b.quit(); n.append(dock())
+    return f
+def update(n):
+    tool, ini = APP + "/Contents/MacOS/peeg-tool", APP + "/Contents/Resources/application.ini"
+    text = open(ini).read()
+    write(ini, re.sub(r"\nVersion=.+", "\nVersion=100.0", text))
+    sh(f"'{tool}' update check"); sh(f"'{tool}' update download", 300)
+    # Opened with a link, so the waiting update isn't installed yet.
+    p = subprocess.Popen([tool, "update", "apply", "--restart"], stdin=subprocess.DEVNULL) if False else None
+    sh(f"open '{APP}'"); b = Browser(); n.append(dock()); n.append(b.js("return Services.appinfo.version")); b.quit(); n.append(dock())
+def update_while_open(n):
+    tool = APP + "/Contents/MacOS/peeg-tool"
+    sh(f"open '{APP}'"); b = Browser(); n.append(dock())
+    ini = APP + "/Contents/Resources/application.ini"
+    write(ini, re.sub(r"\nVersion=.+", "\nVersion=100.0", open(ini).read()))
+    sh(f"'{tool}' update check"); sh(f"'{tool}' update download", 300)
+    p = subprocess.Popen([tool, "update", "apply", "--restart"], stdin=subprocess.DEVNULL)
+    time.sleep(1); b.quit(); p.wait(120)
+    b = Browser(); n.append(dock()); b.quit(); n.append(dock())
+if not os.path.exists("/Applications/Firefox.app"):
+    sh("curl -sLo /tmp/fx.dmg 'https://ftp.mozilla.org/pub/firefox/releases/162.0.2/mac/en-US/Firefox%20162.0.2.dmg'; mkdir -p /tmp/fx; hdiutil attach -nobrowse -readonly -mountpoint /tmp/fx /tmp/fx.dmg; ditto /tmp/fx/Firefox.app /Applications/Firefox.app", 300)
+report("1-mozilla-firefox-restart", stock)
+for d in 0, 1, 3:
+    report(f"2-reopened-after-{d}s", reopened_after(d))
+report("3-update-waiting-then-open", update)
+report("4-update-while-open", update_while_open)
