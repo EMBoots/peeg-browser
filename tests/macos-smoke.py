@@ -88,6 +88,12 @@ subprocess.run(["hdiutil", "attach", "-nobrowse", "-readonly", "-mountpoint", vo
 INSTALLER = volume + "/Install Peeg Browser.app"
 
 
+def not_marked():
+    """macOS doesn't open programs marked as downloaded from the web. (The browser's own log gets the mark, which is fine.)"""
+    marked = [l for l in sh("xattr", "-r", ROOT).splitlines() if "com.apple.quarantine" in l and "peeg.log" not in l]
+    assert not marked, marked[:10]
+
+
 @test
 def install():
     """Installs from the .dmg: downloads and checks the engine, builds the app, opens it"""
@@ -117,7 +123,7 @@ def install():
     b.sock.close()
     left = [f for f in os.listdir("/Applications") if "Peeg" in f]
     assert left == ["Peeg Browser.app"], left
-    assert "quarantine" not in sh("xattr", "-r", ROOT)
+    not_marked()
     # The .dmg isn't needed any more.
     subprocess.run(["hdiutil", "detach", "-force", volume], check=True, stdout=subprocess.DEVNULL)
 
@@ -264,6 +270,7 @@ def update_from_the_browser():
     print("   ", state["phase"], state["message"])
     assert state["phase"] == "uptodate" and not os.path.exists(dmg)
     assert newer in tool("status").stdout
+    not_marked()
     b.quit()
 
 
@@ -290,6 +297,7 @@ def engine_update():
     assert b.js("return Services.appinfo.version") == real and "Version=" + real in read(ini)
     left = [f for f in os.listdir("/Applications") if "Peeg" in f]
     assert left == ["Peeg Browser.app"], left
+    not_marked()
     assert '"Peeg Browser"' in sh("lsappinfo", "info", APP_ID)
     b.quit()
 

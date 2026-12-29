@@ -148,7 +148,15 @@ pub fn prepare_engine(layout: &Layout, staged: &Path) -> Result<()> {
     let new = Layout { root: staged.to_path_buf(), data: layout.data.clone() };
     apply_peeg_files(&new)?;
     brand_engine(&new)?;
+    unmark(staged);
     Ok(())
+}
+
+/// Firefox has macOS mark every file it writes as "downloaded from the web", also through the programs it
+/// starts, like Peeg Tool. macOS wouldn't open an update marked like that. Only for files that were
+/// checked: against Mozilla's signature, or the checksums of a Peeg release.
+fn unmark(app: &Path) {
+    let _ = system("/usr/bin/xattr").args(["-dr", "com.apple.quarantine"]).arg(app).output();
 }
 
 /// Peeg's name and icon on the app, and `peeg-engine`: the engine's program with a signature that
@@ -470,6 +478,7 @@ fn processes() -> Vec<PathBuf> {
 pub fn install_peeg(layout: &Layout, package: &Path, restart: bool) -> Result<()> {
     let image = Image::open(package)?;
     put_programs(&image.0.join(INSTALLER), &layout.root)?;
+    unmark(&layout.root);
     drop(image);
     finish_peeg(layout)?;
     if restart {
