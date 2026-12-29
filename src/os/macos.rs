@@ -481,6 +481,7 @@ pub fn install_peeg(layout: &Layout, package: &Path, restart: bool) -> Result<()
     unmark(&layout.root);
     drop(image);
     finish_peeg(layout)?;
+    unmark(&layout.root); // it wrote some more
     if restart {
         ctx(start_peeg(layout), || "can't start Peeg Browser again".into())?;
     }
