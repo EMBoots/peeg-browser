@@ -53,7 +53,7 @@ def processes():
 
 
 def main_processes():
-    return [p for p, exe in processes().items() if exe in (PROGRAMS + "/Peeg Browser", PROGRAMS + "/peeg-engine")]
+    return [p for p, exe in processes().items() if exe in (PROGRAMS + "/peeg-engine", PROGRAMS + "/firefox")]
 
 
 def shot(name):
@@ -157,8 +157,8 @@ def names():
     assert '"Peeg Browser"' in info and ROOT in info and str(main_processes()[0]) in info
     exes = processes()
     print("   ", sorted(set(os.path.basename(e) for e in exes.values())))
-    assert len(main_processes()) == 1
-    assert "MacOS/peeg-engine" in info, "the launcher should have become the engine"
+    assert len(main_processes()) == 1 and PROGRAMS + "/peeg-engine" in exes.values()
+    assert PROGRAMS + "/Peeg Browser" not in exes.values(), "the launcher should have become the engine"
     assert sh("codesign", "--verify", "--strict", PROGRAMS + "/peeg-engine") == ""
     print("   ", sh("codesign", "-dv", PROGRAMS + "/peeg-engine").replace("\n", "\n    "))
     for key, value in ("CFBundleName", "Peeg Browser"), ("CFBundleIconFile", "peeg.icns"), ("CFBundleExecutable", "Peeg Browser"):
@@ -235,30 +235,6 @@ def middle_click():
 
 
 @test
-def restart():
-    """The browser restarts itself (as after an add-on update), and a link starts it when it's closed"""
-    b = Browser()
-    old, profile = main_processes(), b.js("return Services.dirsvc.get('ProfD', Ci.nsIFile).path")
-    b.js("setTimeout(() => Services.startup.quit(Ci.nsIAppStartup.eAttemptQuit | Ci.nsIAppStartup.eRestart), 100)")
-    b.sock.close()
-    wait("a new browser", lambda: main_processes() and main_processes() != old, 60)
-    b = Browser()
-    assert b.js("return Services.dirsvc.get('ProfD', Ci.nsIFile).path") == profile
-    assert len(main_processes()) == 1
-    icons = [dock()]
-    b.quit()
-    time.sleep(2)
-    icons.append(dock())
-    subprocess.run(["open", "-a", ROOT, "https://example.com/?closed"], check=True)
-    b = Browser()
-    wait("the link", lambda: b.js("return [...Services.wm.getEnumerator('navigator:browser')].some(w => w.gBrowser.tabs.some(t => t.linkedBrowser.currentURI.spec.endsWith('?closed')))"), 30)
-    icons.append(dock())
-    b.sock.close()
-    shot("7b-dock")
-    assert icons == [1, 1, 1], f"icons in the Dock after a restart, closing, and opening again: {icons}"
-
-
-@test
 def update_from_the_browser():
     """The Update button: installs a downloaded update and comes back"""
     newer = re.search(r"-([\d.]+)\.dmg", args.update).group(1)
@@ -281,9 +257,29 @@ def update_from_the_browser():
     state = json.loads(read(DATA + "/updates/state.json"))
     print("   ", state["phase"], state["message"])
     assert state["phase"] == "uptodate" and not os.path.exists(dmg)
+    # (Checked before restart(): when Firefox restarts itself, the Dock keeps a second icon for a while.)
+    assert dock() == 1, "more than one icon in the Dock after an update"
     assert newer in tool("status").stdout
     not_marked()
     b.quit()
+
+
+@test
+def restart():
+    """The browser restarts itself (as after an add-on update), and a link starts it when it's closed"""
+    b = Browser()
+    old, profile = main_processes(), b.js("return Services.dirsvc.get('ProfD', Ci.nsIFile).path")
+    b.js("setTimeout(() => Services.startup.quit(Ci.nsIAppStartup.eAttemptQuit | Ci.nsIAppStartup.eRestart), 100)")
+    b.sock.close()
+    wait("a new browser", lambda: main_processes() and main_processes() != old, 60)
+    b = Browser()
+    assert b.js("return Services.dirsvc.get('ProfD', Ci.nsIFile).path") == profile
+    assert len(main_processes()) == 1 and processes()[main_processes()[0]].endswith("peeg-engine")
+    b.quit()
+    subprocess.run(["open", "-a", ROOT, "https://example.com/?closed"], check=True)
+    b = Browser()
+    wait("the link", lambda: b.js("return [...Services.wm.getEnumerator('navigator:browser')].some(w => w.gBrowser.tabs.some(t => t.linkedBrowser.currentURI.spec.endsWith('?closed')))"), 30)
+    b.sock.close()
 
 
 @test

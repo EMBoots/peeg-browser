@@ -27,10 +27,6 @@ fn run() -> Result<()> {
     let args = link_args(std::env::args_os().skip(1).collect())?;
     // On a Mac the engine restarts itself (after an add-on, say) through this launcher, with everything it was started with.
     let restarted = cfg!(target_os = "macos") && args.iter().any(|a| a == "-profile");
-    #[cfg(target_os = "macos")]
-    if restarted && os::restarting(&layout) {
-        return Ok(());
-    }
 
     // An update is being installed right now: starting the engine would get in its way.
     // (Not while the browser is open: then the update is waiting for it to close.)

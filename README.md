@@ -70,6 +70,9 @@ Settings → Desktop & Dock → Default web browser**.
 What doesn't work: passkeys saved in iCloud Keychain and Touch ID on websites. Apple only allows those for
 browsers it has approved. Passkeys in Bitwarden and USB security keys don't need that.
 
+When Peeg restarts itself for Troubleshoot Mode or a language change, the Dock can show a second Peeg icon among
+the recent apps. It does nothing, and it goes away as you open other apps. Updates don't cause it.
+
 To remove it, drag **Peeg Browser** to the Trash and delete `~/Library/Application Support/Peeg Browser`
 (Peeg's own data).
 

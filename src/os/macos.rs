@@ -368,33 +368,7 @@ impl Drop for Progress {
 
 /// Become the engine, so the Dock sees one program.
 pub fn launch_engine(cmd: &mut Command) -> io::Result<()> {
-    // The engine restarts itself by running this again: the launcher.
-    if let Some(programs) = Path::new(cmd.get_program()).parent().map(Path::to_path_buf) {
-        cmd.arg0(programs.join("Peeg Browser"));
-    }
     Err(cmd.exec())
-}
-
-/// Temporary: which of these leaves one Dock icon?
-pub fn restarting(layout: &Layout) -> bool {
-    let mode = env::var("PEEG_DOCK").unwrap_or_else(|_| "1".into());
-    env::remove_var("MOZ_LAUNCHED_CHILD");
-    if mode == "3" {
-        return false;
-    }
-    for _ in 0..150 {
-        if engine_free(layout) { break; }
-        thread::sleep(Duration::from_millis(100));
-    }
-    eprintln!("restarting, mode {mode}, old one gone: {}", engine_free(layout));
-    if mode == "1" {
-        return false;
-    }
-    let mut cmd = Command::new("/usr/bin/open");
-    for (key, value) in env::vars().filter(|(k, _)| k.starts_with("MOZ_") || k.starts_with("XRE_")) {
-        cmd.arg("--env").arg(format!("{key}={value}"));
-    }
-    cmd.arg(&layout.root).status().is_ok_and(|s| s.success())
 }
 
 /// Open the app the way the Dock does. Right after it closed, macOS may still think it's open.
