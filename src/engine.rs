@@ -2,7 +2,7 @@
 //! unpacked into `engine.new`, then swapped in while the browser is closed.
 
 use crate::net;
-use crate::{apply_peeg_files, copy_dir, ctx, os, Layout, Result};
+use crate::{apply_peeg_files, ctx, os, settings_in, Layout, Result};
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -71,8 +71,8 @@ pub fn verify_setup(file: &Path, version: Option<&str>) -> Result<()> {
 
 /// Unpack a downloaded Firefox into `engine.new`. Returns the engine version.
 pub fn stage_from_setup(setup: &Path, layout: &Layout) -> Result<String> {
-    let extract = layout.root.join("engine.extract");
-    let staged = layout.root.join("engine.new");
+    let extract = layout.beside_engine("extract");
+    let staged = layout.beside_engine("new");
     let _ = fs::remove_dir_all(&extract);
     let _ = fs::remove_dir_all(&staged);
     let core = os::unpack_engine(setup, &extract).inspect_err(|_| {
@@ -80,7 +80,7 @@ pub fn stage_from_setup(setup: &Path, layout: &Layout) -> Result<String> {
     })?;
     ctx(fs::rename(&core, &staged), || "can't move the unpacked engine".into())?;
     let _ = fs::remove_dir_all(&extract);
-    version_of(&staged).ok_or_else(|| "the unpacked engine has no version".into())
+    version_of(&settings_in(&staged)).ok_or_else(|| "the unpacked engine has no version".into())
 }
 
 /// Wait up to `secs` for the browser to close.
@@ -98,17 +98,18 @@ pub fn wait_engine_free(layout: &Layout, secs: u64) -> bool {
 }
 
 pub fn staged(layout: &Layout) -> Option<String> {
-    version_of(&layout.root.join("engine.new"))
+    version_of(&settings_in(&layout.beside_engine("new")))
 }
 
 /// Move `engine.new` into place. The browser must be closed.
 pub fn swap_in_staged(layout: &Layout) -> Result<()> {
-    let engine = layout.engine();
-    let staged = layout.root.join("engine.new");
-    let old = layout.root.join("engine.old");
-    if !staged.join(os::ENGINE).is_file() {
+    let engine = layout.engine_home();
+    let staged = layout.beside_engine("new");
+    let old = layout.beside_engine("old");
+    if !settings_in(&staged).join(os::ENGINE).is_file() {
         return Err("no engine update is waiting".into());
     }
+    os::prepare_engine(layout, &staged)?;
     let _ = fs::remove_dir_all(&old);
     if engine.exists() && fs::rename(&engine, &old).is_err() {
         return Err("the browser is still running: close Peeg Browser and try again".into());
@@ -148,16 +149,16 @@ pub fn find_installed_firefox() -> Option<PathBuf> {
         candidates.push(PathBuf::from(dir));
     }
     candidates.extend(os::installed_firefox_dirs());
-    candidates.into_iter().find(|d| d.join(os::ENGINE).is_file())
+    candidates.into_iter().find(|d| settings_in(d).join(os::ENGINE).is_file())
 }
 
 /// Copy the installed Firefox in as the engine (works offline).
 pub fn copy_installed(layout: &Layout) -> Result<String> {
-    let src = find_installed_firefox().ok_or("Firefox isn't installed on this PC")?;
-    let staged = layout.root.join("engine.new");
+    let src = find_installed_firefox().ok_or("Firefox isn't installed on this computer")?;
+    let staged = layout.beside_engine("new");
     let _ = fs::remove_dir_all(&staged);
-    ctx(copy_dir(&src, &staged), || format!("can't copy Firefox from {}", src.display()))?;
-    let v = version_of(&staged).unwrap_or_default();
+    os::copy_engine(&src, &staged)?;
+    let v = version_of(&settings_in(&staged)).unwrap_or_default();
     swap_in_staged(layout)?;
     Ok(v)
 }

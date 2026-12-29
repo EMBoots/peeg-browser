@@ -18,17 +18,24 @@
 //! ```
 //!
 //! On Linux the same two folders are `~/.local/share/peeg-browser` (with `peeg-browser` and
-//! `peeg-tool` as the programs) and `~/.config/peeg-browser`. What differs between the two
-//! systems is in `os/windows.rs` and `os/linux.rs`.
+//! `peeg-tool` as the programs) and `~/.config/peeg-browser`. On macOS everything in the first one is
+//! inside the app, `Peeg Browser.app`, and the second one is `~/Library/Application Support/Peeg Browser`.
+//! What differs between the systems is in `os/windows.rs`, `os/linux.rs` and `os/macos.rs`.
 
 #[cfg(windows)]
 pub mod brand;
 pub mod engine;
+#[cfg(any(target_os = "macos", test))]
+pub mod macho;
 pub mod net;
 #[cfg_attr(windows, path = "os/windows.rs")]
-#[cfg_attr(not(windows), path = "os/linux.rs")]
+#[cfg_attr(target_os = "macos", path = "os/macos.rs")]
+#[cfg_attr(not(any(windows, target_os = "macos")), path = "os/linux.rs")]
 pub mod os;
 pub mod profiles;
+#[cfg(unix)]
+#[path = "os/unix.rs"]
+mod unix;
 pub mod update;
 
 use std::env;
@@ -70,8 +77,13 @@ pub fn ctx<T>(r: io::Result<T>, what: impl FnOnce() -> String) -> Result<T> {
 
 // ------------------------------------------------------------------ layout and settings
 
+/// The engine's settings files, inside an engine folder or app.
+pub fn settings_in(engine: &Path) -> PathBuf {
+    if os::GRE.is_empty() { engine.to_path_buf() } else { engine.join(os::GRE) }
+}
+
 pub struct Layout {
-    /// Program folder: the executables, engine\ and peeg\.
+    /// Program folder: the executables, engine\ and peeg\. On macOS, the app.
     pub root: PathBuf,
     /// Data folder: peeg.ini, profile\, updates\.
     pub data: PathBuf,
@@ -80,6 +92,9 @@ pub struct Layout {
 impl Layout {
     pub fn from_exe() -> Result<Self> {
         let exe = ctx(env::current_exe(), || "can't find own location".into())?;
+        #[cfg(target_os = "macos")]
+        let root = os::root_of(&exe).ok_or("this program isn't inside its app")?;
+        #[cfg(not(target_os = "macos"))]
         let root = exe.parent().ok_or("executable has no folder")?.to_path_buf();
         Ok(Self::at(root))
     }
@@ -87,7 +102,8 @@ impl Layout {
     pub fn at(root: PathBuf) -> Self {
         let data = if let Some(d) = env::var_os("PEEG_DATA_DIR") {
             PathBuf::from(d)
-        } else if root.join("portable").exists() || root.join("profile").is_dir() {
+        } else if !cfg!(target_os = "macos") && (root.join("portable").exists() || root.join("profile").is_dir()) {
+            // (Never on macOS: updates replace the app, and would take the data with it.)
             root.clone()
         } else {
             os::data_dir().unwrap_or_else(|| root.clone())
@@ -95,11 +111,19 @@ impl Layout {
         Layout { root, data }
     }
 
-    pub fn engine(&self) -> PathBuf { self.root.join("engine") }
+    /// What an engine update replaces: the engine folder. On macOS, the whole app.
+    pub fn engine_home(&self) -> PathBuf { if cfg!(target_os = "macos") { self.root.clone() } else { self.root.join("engine") } }
+    /// The engine's settings files, in there.
+    pub fn engine(&self) -> PathBuf { settings_in(&self.engine_home()) }
+    /// A folder next to engine_home(), for a new, an old or a half-unpacked engine.
+    pub fn beside_engine(&self, what: &str) -> PathBuf {
+        let name = self.engine_home().file_name().unwrap_or_default().to_string_lossy().into_owned();
+        self.engine_home().with_file_name(if cfg!(target_os = "macos") { format!(".{name}.{what}") } else { format!("{name}.{what}") })
+    }
     pub fn firefox_exe(&self) -> PathBuf { self.engine().join(os::ENGINE) }
     /// The same program under Peeg's name (on Windows also with its icon, see brand.rs). This is the one that runs.
     pub fn peeg_exe(&self) -> PathBuf { self.engine().join(os::PEEG_ENGINE) }
-    pub fn peeg_dir(&self) -> PathBuf { self.root.join("peeg") }
+    pub fn peeg_dir(&self) -> PathBuf { if cfg!(target_os = "macos") { self.engine() } else { self.root.clone() }.join("peeg") }
     pub fn launcher_exe(&self) -> PathBuf { self.root.join(os::LAUNCHER) }
     pub fn tool_exe(&self) -> PathBuf { self.root.join(os::TOOL) }
     pub fn own_profile(&self) -> PathBuf { self.data.join("profile") }
@@ -228,6 +252,23 @@ pub fn version_newer(a: &str, b: &str) -> bool {
 
 // ------------------------------------------------------------------ Peeg's files inside the engine
 
+/// The Peeg icon as a macOS .icns file: a list of (type, length, PNG).
+pub fn icns() -> Vec<u8> {
+    let mut body = Vec::new();
+    // 16 to 256 pixels, and the same images as the double-density version of the size below.
+    for (kind, size) in [(b"icp4", 16), (b"ic11", 32), (b"icp5", 32), (b"ic12", 64), (b"icp6", 64), (b"ic07", 128), (b"ic13", 256), (b"ic08", 256)] {
+        if let Some(png) = icon_png(size) {
+            body.extend_from_slice(kind);
+            body.extend_from_slice(&(png.len() as u32 + 8).to_be_bytes());
+            body.extend_from_slice(png);
+        }
+    }
+    let mut out = b"icns".to_vec();
+    out.extend_from_slice(&(body.len() as u32 + 8).to_be_bytes());
+    out.extend(body);
+    out
+}
+
 /// One size of the Peeg icon as a PNG (peeg.ico holds PNGs).
 pub fn icon_png(size: u32) -> Option<&'static [u8]> {
     let count = u16::from_le_bytes(ICON[4..6].try_into().unwrap()) as usize;
@@ -237,7 +278,7 @@ pub fn icon_png(size: u32) -> Option<&'static [u8]> {
     })
 }
 
-fn write_if_changed(path: &Path, data: &[u8]) -> Result<bool> {
+pub fn write_if_changed(path: &Path, data: &[u8]) -> Result<bool> {
     if fs::read(path).map(|d| d == data).unwrap_or(false) {
         return Ok(false);
     }
@@ -256,6 +297,7 @@ pub fn apply_peeg_files(layout: &Layout) -> Result<usize> {
     let welcome = WELCOME_HTML
         .replace("{{LOGO}}", &base64(LOGO))
         .replace("{{VERSION}}", VERSION)
+        .replace("{{KEY}}", if cfg!(target_os = "macos") { "⌘" } else { "Ctrl" })
         .replace("{{ENGINE}}", &engine::version_of(&e).unwrap_or_default());
     let mut files: Vec<(PathBuf, &[u8])> = vec![
         (p.join("welcome.html"), welcome.as_bytes()),
@@ -268,10 +310,11 @@ pub fn apply_peeg_files(layout: &Layout) -> Result<usize> {
         (p.join("version.txt"), VERSION.as_bytes()),
     ];
     // The engine's window icons. On Linux these are used when the system has no icon called peeg-browser.
+    // (macOS shows the app's icon.)
     if cfg!(windows) {
         files.push((e.join("browser/chrome/icons/default/main-window.ico"), ICON));
         files.push((e.join("chrome/icons/default/main-window.ico"), ICON));
-    } else {
+    } else if cfg!(target_os = "linux") {
         for size in [16, 32, 48, 64, 128] {
             for name in ["default", "peeg-browser"] {
                 files.extend(icon_png(size).map(|png| (e.join(format!("browser/chrome/icons/default/{name}{size}.png")), png)));
@@ -310,8 +353,21 @@ mod tests {
     }
 
     #[test]
+    fn icns_is_complete() {
+        let f = icns();
+        assert!(f.starts_with(b"icns") && f[4..8] == (f.len() as u32).to_be_bytes());
+        let (mut at, mut n) = (8, 0);
+        while at < f.len() {
+            assert!(f[at + 8..].starts_with(b"\x89PNG"));
+            at += u32::from_be_bytes(f[at + 4..at + 8].try_into().unwrap()) as usize;
+            n += 1;
+        }
+        assert_eq!((at, n), (f.len(), 8));
+    }
+
+    #[test]
     fn welcome_page_is_filled_in() {
-        let page = WELCOME_HTML.replace("{{LOGO}}", &base64(LOGO)).replace("{{VERSION}}", VERSION).replace("{{ENGINE}}", "1.0");
+        let page = WELCOME_HTML.replace("{{LOGO}}", &base64(LOGO)).replace("{{VERSION}}", VERSION).replace("{{KEY}}", "Ctrl").replace("{{ENGINE}}", "1.0");
         assert!(!page.contains("{{"));
         assert!(page.contains("Welcome to <span>Peeg</span>"));
         assert!(!page.contains("<script"));

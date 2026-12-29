@@ -35,6 +35,7 @@ fn run() -> Result<()> {
     // A downloaded update is waiting: install it first, like Firefox does on startup.
     // Not while Peeg is open (the start is handed to the open window), and not when a link was
     // clicked: the updater can't pass it on, so the link opens now and the update waits.
+    // (macOS hands links to the engine later, so there one that starts Peeg can get lost to an update.)
     if args.is_empty()
         && layout.tool_exe().is_file()
         && State::load(&layout).is_ready(&layout)
@@ -93,10 +94,14 @@ fn run() -> Result<()> {
         }
     }
 
+    // On a Mac the engine restarts itself (after an add-on, say) through this launcher, with everything it was started with.
+    let restarted = cfg!(target_os = "macos") && args.iter().any(|a| a == "-profile");
     let start = |program: PathBuf| {
         let mut cmd = Command::new(program);
-        cmd.arg("-profile").arg(&profile);
-        if !own {
+        if !restarted {
+            cmd.arg("-profile").arg(&profile);
+        }
+        if !own && !restarted {
             // Peeg's engine and your Firefox can be a version apart for a day or two around
             // updates; don't let that block opening the shared profile.
             cmd.arg("-allow-downgrade");

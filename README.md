@@ -1,6 +1,6 @@
 # Peeg Browser
 
-A lean Firefox for Windows and Linux Mint in Peeg's design language. It has a small Rust launcher and a
+A lean Firefox for Windows, Linux Mint and macOS in Peeg's design language. It has a small Rust launcher and a
 tool for updates and for bringing over your Firefox data.
 
 It's real Firefox underneath, so every site works, full uBlock Origin works, and Bitwarden
@@ -48,6 +48,30 @@ starts it, and doesn't need updating itself.
 
 To remove it: `sudo apt remove peeg-browser`, then delete `~/.local/share/peeg-browser` (the program)
 and `~/.config/peeg-browser` (Peeg's own data).
+
+### macOS
+
+For macOS 10.15 or newer, on Apple silicon and Intel Macs.
+
+1. Download `PeegBrowser-<version>.dmg` from the
+   [latest release](https://github.com/EMBoots/peeg-browser/releases/latest) and open it.
+2. Double-click **Install Peeg Browser**. macOS says it can't check it, because Peeg isn't registered
+   with Apple (that costs a yearly fee). Click **Done**.
+3. Open **System Settings → Privacy & Security**, scroll down, and click **Open Anyway** next to
+   "Install Peeg Browser". On macOS 14 and older you can right-click it and choose **Open** instead.
+
+It downloads the Firefox engine from Mozilla, checks Mozilla's signature and checksum, puts
+**Peeg Browser** in your Applications folder and opens it. You only do this once: updates come through the
+Update button.
+
+**Peeg Tool** is in the menu bar under **Tools**. To make Peeg the default browser, pick it in **System
+Settings → Desktop & Dock → Default web browser**.
+
+What doesn't work: passkeys saved in iCloud Keychain and Touch ID on websites. Apple only allows those for
+browsers it has approved. Passkeys in Bitwarden and USB security keys don't need that.
+
+To remove it, drag **Peeg Browser** to the Trash and delete `~/Library/Application Support/Peeg Browser`
+(Peeg's own data).
 
 ### Your Firefox data
 
@@ -121,7 +145,7 @@ your garage or change the address.
 - Menus like Peeg's: a solid #1f1f1f popup with a thin border, compact rows, blue highlight,
   and faint shortcut text.
 - Short animations for tabs, menus, buttons and address bar results. They're off when the
-  system's animations are off (Windows: **Animation effects**, Mint: **Effects**).
+  system's animations are off (Windows: **Animation effects**, Mint: **Effects**, macOS: **Reduce motion**).
 
 There's also a Peeg status bar showing tab count, sleeping tabs, RAM and updates. Click RAM to
 see each tab's memory. The half-circle button switches between dark and light.
@@ -172,9 +196,9 @@ git tag v0.2.0
 git push origin v0.2.0
 ```
 
-GitHub Actions builds the Windows installer and the `.deb`, tests the `.deb` on the systems Mint and LMDE
-are built on, and publishes one release with both. Every Peeg install
-offers it within 6 hours.
+GitHub Actions builds the Windows installer, the `.deb` and the `.dmg`, tests the `.deb` on the systems Mint
+and LMDE are built on and the `.dmg` on Apple silicon and Intel Macs, and publishes one release with all of
+them. Every Peeg install offers it within 6 hours.
 
 ## Folder layout
 
@@ -198,7 +222,10 @@ offers it within 6 hours.
 On Linux, the program folder is `~/.local/share/peeg-browser` (with `peeg-browser` and `peeg-tool` in it)
 and your data is in `~/.config/peeg-browser`.
 
-**Portable mode:** put an empty file named `portable` next to the launcher, and the data
+On macOS, all of the program is inside `Peeg Browser.app`, which is Mozilla's app with Peeg's files added
+(`src/os/macos.rs` lists them). Your data is in `~/Library/Application Support/Peeg Browser`.
+
+**Portable mode (Windows and Linux):** put an empty file named `portable` next to the launcher, and the data
 lives in that folder instead.
 
 ## Building
@@ -219,8 +246,16 @@ cargo build --release --target x86_64-unknown-linux-musl
 sh installer/linux/build-deb.sh
 ```
 
-`tests/linux-smoke.sh` installs the `.deb` on a test machine and drives the browser like a user would.
-What differs between the systems is in `src/os/windows.rs` and `src/os/linux.rs`.
+On a Mac:
+
+```
+rustup target add aarch64-apple-darwin x86_64-apple-darwin
+cargo build --release --target aarch64-apple-darwin --target x86_64-apple-darwin
+sh installer/macos/build-dmg.sh
+```
+
+`tests/linux-smoke.sh` and `tests/macos-smoke.py` install Peeg on a test machine and drive the browser like a
+user would. What differs between the systems is in `src/os/`.
 
 The theme and settings live in `assets\`. They're built into the exes and written into the
 engine at every start, so a rebuild is all it takes to change them.
@@ -228,5 +263,5 @@ engine at every start, so a rebuild is all it takes to change them.
 ## Trademarks
 
 Peeg Browser runs on Mozilla Firefox but isn't made or endorsed by Mozilla. It doesn't
-redistribute Firefox: it downloads the official build from Mozilla onto your PC. Firefox is a
+redistribute Firefox: it downloads the official build from Mozilla onto your computer. Firefox is a
 trademark of the Mozilla Foundation.
