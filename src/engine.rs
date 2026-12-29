@@ -2,7 +2,7 @@
 //! unpacked into `engine.new`, then swapped in while the browser is closed.
 
 use crate::net;
-use crate::{apply_peeg_files, ctx, os, settings_in, Layout, Result};
+use crate::{apply_peeg_files, ctx, os, program_in, settings_in, Layout, Result};
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -106,7 +106,7 @@ pub fn swap_in_staged(layout: &Layout) -> Result<()> {
     let engine = layout.engine_home();
     let staged = layout.beside_engine("new");
     let old = layout.beside_engine("old");
-    if !settings_in(&staged).join(os::ENGINE).is_file() {
+    if !program_in(&staged, os::ENGINE).is_file() {
         return Err("no engine update is waiting".into());
     }
     os::prepare_engine(layout, &staged)?;
@@ -149,7 +149,7 @@ pub fn find_installed_firefox() -> Option<PathBuf> {
         candidates.push(PathBuf::from(dir));
     }
     candidates.extend(os::installed_firefox_dirs());
-    candidates.into_iter().find(|d| settings_in(d).join(os::ENGINE).is_file())
+    candidates.into_iter().find(|d| program_in(d, os::ENGINE).is_file())
 }
 
 /// Copy the installed Firefox in as the engine (works offline).

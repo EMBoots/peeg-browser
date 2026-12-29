@@ -82,6 +82,12 @@ pub fn settings_in(engine: &Path) -> PathBuf {
     if os::GRE.is_empty() { engine.to_path_buf() } else { engine.join(os::GRE) }
 }
 
+/// One of the engine's programs, inside an engine folder or app. (A plain path, without "..": on macOS
+/// the engine finds the app it belongs to by the path it was started with.)
+pub fn program_in(engine: &Path, name: &str) -> PathBuf {
+    engine.join(os::PROGRAMS).join(name)
+}
+
 pub struct Layout {
     /// Program folder: the executables, engine\ and peeg\. On macOS, the app.
     pub root: PathBuf,
@@ -120,9 +126,9 @@ impl Layout {
         let name = self.engine_home().file_name().unwrap_or_default().to_string_lossy().into_owned();
         self.engine_home().with_file_name(if cfg!(target_os = "macos") { format!(".{name}.{what}") } else { format!("{name}.{what}") })
     }
-    pub fn firefox_exe(&self) -> PathBuf { self.engine().join(os::ENGINE) }
+    pub fn firefox_exe(&self) -> PathBuf { program_in(&self.engine_home(), os::ENGINE) }
     /// The same program under Peeg's name (on Windows also with its icon, see brand.rs). This is the one that runs.
-    pub fn peeg_exe(&self) -> PathBuf { self.engine().join(os::PEEG_ENGINE) }
+    pub fn peeg_exe(&self) -> PathBuf { program_in(&self.engine_home(), os::PEEG_ENGINE) }
     pub fn peeg_dir(&self) -> PathBuf { if cfg!(target_os = "macos") { self.engine() } else { self.root.clone() }.join("peeg") }
     pub fn launcher_exe(&self) -> PathBuf { self.root.join(os::LAUNCHER) }
     pub fn tool_exe(&self) -> PathBuf { self.root.join(os::TOOL) }

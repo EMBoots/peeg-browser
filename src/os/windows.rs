@@ -21,6 +21,8 @@ pub const ENGINE: &str = "firefox.exe";
 pub const PEEG_ENGINE: &str = "peeg.exe";
 /// Where the engine keeps its settings files, inside an engine folder: right there.
 pub const GRE: &str = "";
+/// And its programs: there too.
+pub const PROGRAMS: &str = "";
 /// Release downloads are named PeegBrowser-<version>-setup.exe.
 pub const PACKAGE: (&str, &str) = ("PeegBrowser-", "-setup.exe");
 /// Mozilla's name for this platform in its release folders.

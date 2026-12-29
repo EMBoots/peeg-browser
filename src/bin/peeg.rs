@@ -116,8 +116,9 @@ fn run() -> Result<()> {
         os::launch_engine(&mut cmd)
     };
     // Mozilla's own program is the way out if Peeg's copy is missing or blocked.
+    // (Not on macOS, which stops it in a changed app without a word.)
     start(layout.peeg_exe())
-        .or_else(|_| start(layout.firefox_exe()))
+        .or_else(|e| if cfg!(target_os = "macos") { Err(e) } else { start(layout.firefox_exe()) })
         .map_err(|e| format!("can't start the engine: {e}"))?;
     Ok(())
 }

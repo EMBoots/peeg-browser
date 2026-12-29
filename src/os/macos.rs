@@ -35,9 +35,11 @@ use std::time::Duration;
 
 pub const LAUNCHER: &str = "Contents/MacOS/peeg-browser";
 pub const TOOL: &str = "Contents/MacOS/peeg-tool";
-/// Mozilla's program and Peeg's copy of it, seen from the engine's settings folder.
-pub const ENGINE: &str = "../MacOS/firefox";
-pub const PEEG_ENGINE: &str = "../MacOS/peeg-engine";
+/// Mozilla's program and Peeg's copy of it.
+pub const ENGINE: &str = "firefox";
+pub const PEEG_ENGINE: &str = "peeg-engine";
+/// Where they are inside the app.
+pub const PROGRAMS: &str = "Contents/MacOS";
 /// Where the engine keeps its settings files, inside the app.
 pub const GRE: &str = "Contents/Resources";
 /// Release downloads are named PeegBrowser-<version>.dmg.
