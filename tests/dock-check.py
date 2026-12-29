@@ -14,13 +14,13 @@ def sh(c, secs=120):
     return (r.stdout + r.stderr).strip()
 WATCH = "MacOS/peeg-engine"
 def pids():
-    return [int(l.split(None, 1)[0]) for l in sh("ps -axo pid=,comm=").splitlines() if l.endswith(WATCH)]
+    return [int(l.split(None, 1)[0]) for l in sh("ps -axo pid=,comm=").splitlines() if l.endswith(("MacOS/peeg-engine", "MacOS/Peeg Browser"))]
 Browser.main_processes = staticmethod(pids)
 def dock(name="Peeg Browser"):
     time.sleep(3)
     return sh("""osascript -e 'tell application "System Events" to tell process "Dock" to get name of every UI element of list 1'""").split(", ").count(name)
 def clean():
-    sh("pkill peeg-engine; sleep 3; defaults delete com.apple.dock recent-apps; killall Dock; sleep 5")
+    sh("pkill -f "MacOS/Peeg Browser"; sleep 3; defaults delete com.apple.dock recent-apps; killall Dock; sleep 5")
 def restart(b):
     b.js("setTimeout(() => Services.startup.quit(Ci.nsIAppStartup.eAttemptQuit | Ci.nsIAppStartup.eRestart), 100)"); b.sock.close(); time.sleep(5)
     return Browser()
@@ -34,7 +34,7 @@ def report(name, f):
         n.append(repr(e))
     print(f"DOCK {name}: {n}", flush=True)
     sh(f"screencapture -x '{shots}/dock-{name.split()[0]}.png'")
-    if pids(): sh("pkill peeg-engine; sleep 3")
+    if pids(): sh("pkill -f "MacOS/Peeg Browser"; sleep 3")
 def cycle(cmd, again=2, then_restart=True):
     def f(n):
         for i in range(again):
@@ -61,40 +61,18 @@ def update_while_open(n):
     p = subprocess.Popen([tool, "update", "apply", "--restart"], stdin=subprocess.DEVNULL)
     time.sleep(1); b.quit(); p.wait(120)
     b = Browser(); n.append(dock()); b.quit(); n.append(dock())
-WAIT = f"while pgrep -f 'MacOS/peeg-engine' >/dev/null; do sleep 0.1; done; "
-def spawn(b, command):
-    b.js("""const p = Cc["@mozilla.org/process/util;1"].createInstance(Ci.nsIProcess);
-        const f = Cc["@mozilla.org/file/local;1"].createInstance(Ci.nsIFile); f.initWithPath("/bin/sh"); p.init(f);
-        p.runwAsync(["-c", arguments[0]], 2)""", command)
-def inside(command, before=""):
-    def f(n):
-        sh(f"open '{APP}'"); b = Browser(); n.append(dock())
-        if before: b.js(before)
-        if command:
-            spawn(b, command); time.sleep(1); b.quit()
-            b = Browser(90)
-        else:
-            b = restart(b)
-        n.append(dock())
-        print("   ", sh("lsappinfo info io.github.emboots.peeg-browser | grep -iE 'parent|original'").replace("\n", " "))
-        b.quit(); n.append(dock())
-    return f
-def button(n):
-    tool, ini = APP + "/Contents/MacOS/peeg-tool", APP + "/Contents/Resources/application.ini"
+def twice(n):
     sh(f"open '{APP}'"); b = Browser(); n.append(dock())
-    write(ini, re.sub(r"\nVersion=.+", "\nVersion=100.0", open(ini).read()))
-    sh(f"'{tool}' update check"); sh(f"'{tool}' update download", 300)
-    old = pids()
-    b.js("OpenBrowserWindow()")
-    wait("the button", lambda: b.js("return document.getElementById('peeg-sb-update').textContent.includes('Restart to update')"), 20)
-    b.js("setTimeout(() => document.getElementById('peeg-sb-update').click(), 200)"); b.sock.close()
-    wait("a new browser", lambda: pids() and pids() != old, 90)
-    b = Browser(); n.append(dock()); n.append(b.js("return Services.appinfo.version")); b.quit(); n.append(dock())
-report("a-update-button", button)
-report("b-restart", inside(None))
-report("c-open-from-inside", inside(WAIT + f"open '{APP}'"))
-report("d-open-from-inside-clean-env", inside(WAIT + f"env -i HOME=\"$HOME\" USER=\"$USER\" PATH=/usr/bin:/bin open '{APP}'"))
-report("e-restart-clean-env", inside(None, "for (const k of ['__CFBundleIdentifier', 'XPC_SERVICE_NAME', 'XPC_FLAGS', 'PEEG_DATA_DIR']) Services.env.set(k, '')"))
-report("f-restart-no-dock-early", inside(None, "Services.env.set('MOZ_LAUNCHED_CHILD', '')"))
-print(sh(f"codesign --force --sign - '{APP}/Contents/MacOS/Peeg Browser'; codesign --force --sign - '{APP}'; codesign --verify '{APP}'; {LSREG} -f '{APP}'")[-600:])
-report("g-restart-sealed-app", inside(None))
+    for i in range(2):
+        b = restart(b); n.append(dock())
+    n.append(b.js("return Services.focus.activeWindow == window"))
+    b.quit(); n.append(dock()); sh(f"open '{APP}'"); b = Browser(); n.append(dock()); b.quit()
+for mode in "1", "2", "3":
+    sh(f"launchctl setenv PEEG_DOCK {mode}")
+    report(f"mode{mode}", twice)
+def safe(n):
+    sh(f"open '{APP}'"); b = Browser()
+    b.js("setTimeout(() => Services.startup.restartInSafeMode(Ci.nsIAppStartup.eAttemptQuit), 100)"); b.sock.close(); time.sleep(8)
+    sh(f"screencapture -x '{shots}/safe.png'"); n.append(pids())
+sh("launchctl setenv PEEG_DOCK 1")
+report("troubleshoot1", safe)

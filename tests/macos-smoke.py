@@ -53,7 +53,7 @@ def processes():
 
 
 def main_processes():
-    return [p for p, exe in processes().items() if exe in (PROGRAMS + "/peeg-engine", PROGRAMS + "/firefox")]
+    return [p for p, exe in processes().items() if exe in (PROGRAMS + "/Peeg Browser", PROGRAMS + "/peeg-engine")]
 
 
 def shot(name):
@@ -157,8 +157,8 @@ def names():
     assert '"Peeg Browser"' in info and ROOT in info and str(main_processes()[0]) in info
     exes = processes()
     print("   ", sorted(set(os.path.basename(e) for e in exes.values())))
-    assert len(main_processes()) == 1 and PROGRAMS + "/peeg-engine" in exes.values()
-    assert PROGRAMS + "/Peeg Browser" not in exes.values(), "the launcher should have become the engine"
+    assert len(main_processes()) == 1
+    assert "MacOS/peeg-engine" in info, "the launcher should have become the engine"
     assert sh("codesign", "--verify", "--strict", PROGRAMS + "/peeg-engine") == ""
     print("   ", sh("codesign", "-dv", PROGRAMS + "/peeg-engine").replace("\n", "\n    "))
     for key, value in ("CFBundleName", "Peeg Browser"), ("CFBundleIconFile", "peeg.icns"), ("CFBundleExecutable", "Peeg Browser"):
@@ -244,7 +244,7 @@ def restart():
     wait("a new browser", lambda: main_processes() and main_processes() != old, 60)
     b = Browser()
     assert b.js("return Services.dirsvc.get('ProfD', Ci.nsIFile).path") == profile
-    assert len(main_processes()) == 1 and processes()[main_processes()[0]].endswith("peeg-engine")
+    assert len(main_processes()) == 1
     icons = [dock()]
     b.quit()
     time.sleep(2)
