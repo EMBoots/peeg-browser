@@ -12,8 +12,9 @@ write(PROF + "/user.js", USER_JS)
 def sh(c, secs=120):
     r = subprocess.run(c, shell=True, capture_output=True, text=True, timeout=secs, stdin=subprocess.DEVNULL)
     return (r.stdout + r.stderr).strip()
+WATCH = "MacOS/peeg-engine"
 def pids():
-    return [int(l.split(None, 1)[0]) for l in sh("ps -axo pid=,comm=").splitlines() if l.endswith(("MacOS/peeg-engine", "MacOS/firefox"))]
+    return [int(l.split(None, 1)[0]) for l in sh("ps -axo pid=,comm=").splitlines() if l.endswith(WATCH)]
 Browser.main_processes = staticmethod(pids)
 def dock(name="Peeg Browser"):
     time.sleep(3)
@@ -88,10 +89,11 @@ def update_while_open(n):
     p = subprocess.Popen([tool, "update", "apply", "--restart"], stdin=subprocess.DEVNULL)
     time.sleep(1); b.quit(); p.wait(120)
     b = Browser(); n.append(dock()); b.quit(); n.append(dock())
-if not os.path.exists("/Applications/Firefox.app"):
-    sh("curl -sLo /tmp/fx.dmg 'https://ftp.mozilla.org/pub/firefox/releases/162.0.2/mac/en-US/Firefox%20162.0.2.dmg'; mkdir -p /tmp/fx; hdiutil attach -nobrowse -readonly -mountpoint /tmp/fx /tmp/fx.dmg; ditto /tmp/fx/Firefox.app /Applications/Firefox.app", 300)
-report("1-mozilla-firefox-restart", stock)
+sh("rm -rf /Applications/Firefox.app; curl -sLo /tmp/fx.dmg 'https://ftp.mozilla.org/pub/firefox/releases/162.0.2/mac/en-US/Firefox%20162.0.2.dmg'; mkdir -p /tmp/fx; hdiutil attach -nobrowse -readonly -mountpoint /tmp/fx /tmp/fx.dmg; ditto /tmp/fx/Firefox.app /Applications/Firefox.app", 300)
 for d in 0, 1, 3:
     report(f"2-reopened-after-{d}s", reopened_after(d))
 report("3-update-waiting-then-open", update)
 report("4-update-while-open", update_while_open)
+WATCH = "Firefox.app/Contents/MacOS/firefox"
+report("1-mozilla-firefox-restart", stock)
+sh("pkill -x firefox")
