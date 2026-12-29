@@ -236,7 +236,9 @@ def engine_update():
     assert "available" in tool("update", "check").stdout
     assert tool("update", "download").returncode == 0
     assert os.path.isdir(ROOT + "/engine.new")
-    assert tool("update", "apply", "--restart").returncode == 0
+    # Not tool(): the browser it starts keeps the output open, so waiting for the end of it would take forever.
+    log = open(args.shots + "/apply.log", "w")
+    assert subprocess.run(["peeg-tool", "update", "apply", "--restart"], env=ENV, stdin=subprocess.DEVNULL, stdout=log, stderr=log, timeout=120).returncode == 0, read(log.name)
     b = Browser()
     assert b.js("return Services.appinfo.version") == real and "Version=" + real in read(ini)
     assert not os.path.exists(ROOT + "/engine.new") and not os.path.exists(ROOT + "/engine.old")

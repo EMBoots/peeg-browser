@@ -96,7 +96,7 @@ def install():
     subprocess.run(["open", INSTALLER], check=True)
     time.sleep(4)
     shot("1-installing")
-    b = Browser(400)
+    b = Browser(150)
     time.sleep(4)
     shot("2-welcome")
     info = b.js("""return {
@@ -120,6 +120,40 @@ def install():
     assert "quarantine" not in sh("xattr", "-r", ROOT)
     # The .dmg isn't needed any more.
     subprocess.run(["hdiutil", "detach", "-force", volume], check=True, stdout=subprocess.DEVNULL)
+
+
+def diagnose():
+    """The browser didn't come up: say as much as possible about why."""
+    print("   running:", processes())
+    prof = DATA + "/profile"
+    peeg, firefox, cfg = PROGRAMS + "/peeg-engine", PROGRAMS + "/firefox", RES + "/peeg.cfg"
+    def attempt(what, *cmd):
+        with open(args.shots + "/attempt.log", "w+") as out:
+            p = subprocess.Popen(cmd, stdout=out, stderr=out, stdin=subprocess.DEVNULL, env={**os.environ, "MOZ_MARIONETTE": "1", "MOZ_REMOTE_ALLOW_SYSTEM_ACCESS": "1"})
+            time.sleep(12)
+            code = p.poll()
+            shot("attempt-" + what)
+            print(f"  -- {what}: {'still running' if code is None else code}; {processes()}")
+            print("     " + read(out.name)[-3000:].replace("\n", "\n     "), flush=True)
+            for pid in main_processes():
+                os.kill(pid, 9)
+            p.wait(20)
+    attempt("version", peeg, "--version")
+    attempt("launcher", PROGRAMS + "/peeg-browser")
+    attempt("peeg-engine", peeg, "-profile", prof)
+    attempt("mozilla", firefox, "-profile", prof)
+    os.rename(cfg, cfg + ".off")
+    attempt("no-config", peeg, "-profile", prof)
+    os.rename(cfg + ".off", cfg)
+    for f in "peeg-browser", "peeg-engine", "firefox":
+        print("  ", f, sh("codesign", "--verify", "--strict", "-vv", PROGRAMS + "/" + f), sh("otool", "-L", PROGRAMS + "/" + f)[:900])
+    print(sh("log", "show", "--last", "9m", "--style", "compact", "--predicate",
+        'process BEGINSWITH "peeg" OR eventMessage CONTAINS "peeg-" OR eventMessage CONTAINS "Peeg Browser"', secs=90)[-14000:])
+
+
+if failed:
+    diagnose()
+    sys.exit(1)
 
 
 @test
