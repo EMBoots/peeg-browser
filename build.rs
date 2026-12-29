@@ -11,7 +11,7 @@ fn main() {
     println!("cargo:rerun-if-changed=assets/peeg.ico");
     println!("cargo:rerun-if-changed=build.rs");
     if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
-        return; // on Linux, name and icon come from the menu entry in the .deb
+        return; // elsewhere, name and icon come from the menu entry (Linux) or the app (macOS)
     }
 
     let out = PathBuf::from(env::var("OUT_DIR").unwrap());

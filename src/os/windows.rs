@@ -1,7 +1,7 @@
 //! Windows: WinHTTP downloads, Authenticode checks, process and file locks, message boxes,
 //! and the Inno Setup installer for Peeg's own updates.
 
-use crate::{brand, net, Layout, Result};
+use crate::{brand, copy_dir, ctx, net, Layout, Result};
 use std::ffi::{c_void, OsStr};
 use std::fs;
 use std::io::Read;
@@ -19,6 +19,10 @@ pub const TOOL: &str = "Peeg Tool.exe";
 /// Mozilla's program in the engine folder, and Peeg's relabelled copy of it (see brand.rs).
 pub const ENGINE: &str = "firefox.exe";
 pub const PEEG_ENGINE: &str = "peeg.exe";
+/// Where the engine keeps its settings files, inside an engine folder: right there.
+pub const GRE: &str = "";
+/// And its programs: there too.
+pub const PROGRAMS: &str = "";
 /// Release downloads are named PeegBrowser-<version>-setup.exe.
 pub const PACKAGE: (&str, &str) = ("PeegBrowser-", "-setup.exe");
 /// Mozilla's name for this platform in its release folders.
@@ -57,6 +61,15 @@ pub fn enter_user_copy(_program: &str) -> Result<()> {
     Ok(())
 }
 
+/// Nothing to add to a new engine before it moves into place.
+pub fn prepare_engine(_layout: &Layout, _staged: &Path) -> Result<()> {
+    Ok(())
+}
+
+pub fn copy_engine(from: &Path, to: &Path) -> Result<()> {
+    ctx(copy_dir(from, to), || format!("can't copy Firefox from {}", from.display())).map(|_| ())
+}
+
 pub fn brand_engine(layout: &Layout) -> Result<bool> {
     brand::apply(layout)
 }
@@ -85,6 +98,11 @@ pub fn ask_retry(text: &str) -> bool {
 /// Start the updater without a console window.
 pub fn no_console(cmd: &mut Command) -> &mut Command {
     cmd.creation_flags(0x0800_0000)
+}
+
+/// Start Peeg Browser again after an update.
+pub fn start_peeg(layout: &Layout) -> std::io::Result<()> {
+    Command::new(layout.launcher_exe()).current_dir(&layout.root).spawn().map(|_| ())
 }
 
 /// Start the engine.

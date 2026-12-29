@@ -12,7 +12,6 @@ use crate::net;
 use crate::{engine, os, version_newer, Layout, Result, REPO, VERSION};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 fn now() -> u64 {
@@ -184,7 +183,7 @@ fn parse_release(json: &str) -> Result<Option<Release>> {
     Ok(Some(Release { version: tag.trim_start_matches('v').to_string(), installer_url, sums_url }))
 }
 
-/// From a line like "<hash>  PeegBrowser-0.1.2-setup.exe" (or the .deb).
+/// From a line like "<hash>  PeegBrowser-0.1.2-setup.exe" (or the .deb, or the .dmg).
 fn release_from_sums(sums: &str) -> Option<Release> {
     let version = sums.split_whitespace().find_map(|w| w.trim_start_matches('*').strip_prefix(os::PACKAGE.0)?.strip_suffix(os::PACKAGE.1))?;
     if version.is_empty() || !version.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-') {
@@ -336,7 +335,7 @@ pub fn download(layout: &Layout, mut report: impl FnMut(&State)) -> Result<State
 
 fn start_again(layout: &Layout, restart: bool) {
     if restart {
-        let _ = Command::new(layout.launcher_exe()).current_dir(&layout.root).spawn();
+        let _ = os::start_peeg(layout);
     }
 }
 
@@ -494,7 +493,7 @@ mod tests {
 
     #[test]
     fn release_from_checksum_file() {
-        let r = release_from_sums("0f3a  PeegBrowser-0.1.2-setup.exe\r\n0f3b  peeg-browser_0.1.2_amd64.deb\r\n").unwrap();
+        let r = release_from_sums("0f3a  PeegBrowser-0.1.2-setup.exe\r\n0f3b  peeg-browser_0.1.2_amd64.deb\r\n0f3c  PeegBrowser-0.1.2.dmg\r\n").unwrap();
         assert_eq!(r.version, "0.1.2");
         assert!(r.installer_url.ends_with(&format!("/v0.1.2/{}", package_name("0.1.2"))));
         assert!(release_from_sums(&format!("0f3a  {}", package_name("../x"))).is_none());

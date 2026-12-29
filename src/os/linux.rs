@@ -5,17 +5,16 @@
 //! copies the programs to `~/.local/share/peeg-browser`, where the engine goes too, and everything
 //! runs from there. So updates need no password, exactly like on Windows.
 
-use crate::{apply_peeg_files, ctx, net, update, version_newer, Layout, Result, VERSION};
+pub use crate::unix::*;
+use crate::{copy_dir, ctx, net, update, version_newer, Layout, Result, VERSION};
 use std::env;
 use std::ffi::OsStr;
 use std::fs;
-use std::io::{self, BufRead, BufReader, Read, Write};
-use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+use std::io::{self, Write};
+use std::os::unix::fs::DirBuilderExt;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
-use std::thread;
-use std::time::Duration;
 
 // ------------------------------------------------------------------ names
 
@@ -25,6 +24,10 @@ pub const TOOL: &str = "peeg-tool";
 /// Mozilla's program in the engine folder (`firefox` only starts this one), and Peeg's copy of it.
 pub const ENGINE: &str = "firefox-bin";
 pub const PEEG_ENGINE: &str = "peeg-browser";
+/// Where the engine keeps its settings files, inside an engine folder: right there.
+pub const GRE: &str = "";
+/// And its programs: there too.
+pub const PROGRAMS: &str = "";
 /// Release downloads are named peeg-browser_<version>_amd64.deb.
 pub const PACKAGE: (&str, &str) = ("peeg-browser_", "_amd64.deb");
 /// Mozilla's name for this platform in its release folders.
@@ -37,10 +40,6 @@ const SYSTEM_DIR: &str = "/usr/lib/peeg-browser";
 
 pub fn engine_package(version: &str) -> String {
     format!("firefox-{version}.tar.xz")
-}
-
-fn home() -> Option<PathBuf> {
-    env::var_os("HOME").map(PathBuf::from).filter(|h| h.is_absolute())
 }
 
 /// `$var` if it's set to a full path (the XDG rule), else `~/fallback`.
@@ -61,13 +60,6 @@ pub fn firefox_data_dirs() -> Vec<PathBuf> {
     dirs.push(home.join(".var/app/org.mozilla.firefox/config/mozilla/firefox"));
     dirs.push(home.join("snap/firefox/common/.mozilla/firefox"));
     dirs
-}
-
-/// May Peeg share this profile without being asked to? Not one that belongs to Firefox ESR
-/// (Debian's default): Peeg's newer engine upgrades a profile, and ESR won't open it after that.
-pub fn shareable(profile: &Path) -> bool {
-    let text = fs::read_to_string(profile.join("compatibility.ini")).unwrap_or_default();
-    !text.lines().any(|l| l.starts_with("LastPlatformDir=") && l.contains("esr"))
 }
 
 pub fn installed_firefox_dirs() -> Vec<PathBuf> {
@@ -95,16 +87,13 @@ pub fn enter_user_copy(program: &str) -> Result<()> {
     Err(format!("can't start {}: {e}", root.join(program).display()))
 }
 
-/// Copy both programs. Each is swapped in whole, so a running one isn't disturbed.
-fn put_programs(from: &Path, to: &Path) -> Result<()> {
-    ctx(fs::create_dir_all(to), || format!("can't create {}", to.display()))?;
-    for name in [TOOL, LAUNCHER] {
-        let tmp = to.join(format!("{name}.new"));
-        ctx(fs::copy(from.join(name), &tmp), || format!("can't copy {name}"))?;
-        ctx(fs::set_permissions(&tmp, fs::Permissions::from_mode(0o755)), || format!("can't set up {name}"))?;
-        ctx(fs::rename(&tmp, to.join(name)), || format!("can't replace {name}"))?;
-    }
+/// Nothing to add to a new engine before it moves into place.
+pub fn prepare_engine(_layout: &Layout, _staged: &Path) -> Result<()> {
     Ok(())
+}
+
+pub fn copy_engine(from: &Path, to: &Path) -> Result<()> {
+    ctx(copy_dir(from, to), || format!("can't copy Firefox from {}", from.display())).map(|_| ())
 }
 
 /// `engine/peeg-browser`: the same program under Peeg's name, for the system monitor. Its contents
@@ -127,13 +116,6 @@ pub fn brand_engine(layout: &Layout) -> Result<bool> {
 }
 
 // ------------------------------------------------------------------ dialogs and starting programs
-
-/// One of the system's own programs, with plain English output.
-fn system(program: &str) -> Command {
-    let mut cmd = Command::new(program);
-    cmd.env("LC_ALL", "C").env_remove("LD_PRELOAD").env_remove("LD_LIBRARY_PATH").stdin(Stdio::null());
-    cmd
-}
 
 fn zenity(args: &[&str]) -> Command {
     let mut cmd = Command::new("zenity");
@@ -159,8 +141,8 @@ pub fn ask_retry(text: &str) -> bool {
     }
 }
 
-pub fn no_console(cmd: &mut Command) -> &mut Command {
-    cmd
+pub fn start_peeg(layout: &Layout) -> io::Result<()> {
+    Command::new(layout.launcher_exe()).current_dir(&layout.root).spawn().map(|_| ())
 }
 
 /// Become the engine, so the panel and the terminal see one program.
@@ -201,89 +183,6 @@ impl Drop for Progress {
         let _ = writeln!(self.input, "100");
         let _ = self.window.kill();
         let _ = self.window.wait();
-    }
-}
-
-// ------------------------------------------------------------------ downloads (curl)
-
-/// An open HTTPS GET response. Redirects are followed by curl, to https addresses only.
-pub struct Response {
-    curl: Child,
-    body: BufReader<std::process::ChildStdout>,
-    pub length: Option<u64>,
-}
-
-impl Drop for Response {
-    fn drop(&mut self) {
-        let _ = self.curl.kill();
-        let _ = self.curl.wait();
-    }
-}
-
-impl Read for Response {
-    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        let n = self.body.read(buf)?;
-        // At the end, curl knows whether that was everything.
-        if n == 0 && !buf.is_empty() && !self.curl.wait()?.success() {
-            return Err(io::Error::other(self.error()));
-        }
-        Ok(n)
-    }
-}
-
-impl Response {
-    fn error(&mut self) -> String {
-        let mut text = String::new();
-        if let Some(e) = &mut self.curl.stderr {
-            let _ = e.read_to_string(&mut text);
-        }
-        let text = text.trim().trim_start_matches("curl: ");
-        if text.is_empty() { "the connection failed".into() } else { text.into() }
-    }
-}
-
-pub fn get(url: &str) -> Result<Response> {
-    let host = url.strip_prefix("https://").ok_or_else(|| format!("not an https address: {url}"))?.split('/').next().unwrap_or_default();
-    let mut curl = system("curl")
-        .args(["-sS", "-L", "-i", "--suppress-connect-headers", "--proto", "=https", "--proto-redir", "=https"])
-        .args(["--connect-timeout", "20", "--speed-limit", "1", "--speed-time", "60", "-A", net::USER_AGENT, "--", url])
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|e| format!("can't run curl: {e}"))?;
-    let body = BufReader::with_capacity(256 * 1024, curl.stdout.take().ok_or("can't read from curl")?);
-    let mut r = Response { curl, body, length: None };
-    match read_head(&mut r.body) {
-        Some((200, length)) => {
-            r.length = length;
-            Ok(r)
-        }
-        Some((status, _)) => Err(format!("{url} returned HTTP {status}")),
-        None => Err(format!("can't reach {host} ({})", r.error())),
-    }
-}
-
-/// Status and length of the final answer. Before it come the ones that redirected to it.
-fn read_head(r: &mut impl BufRead) -> Option<(u32, Option<u64>)> {
-    loop {
-        let mut line = String::new();
-        r.read_line(&mut line).ok()?;
-        let status: u32 = line.strip_prefix("HTTP/")?.split_whitespace().nth(1)?.parse().ok()?;
-        let (mut length, mut moved) = (None, false);
-        loop {
-            line.clear();
-            if r.read_line(&mut line).ok()? == 0 {
-                return None;
-            }
-            let Some((name, value)) = line.trim_end().split_once(':') else { break };
-            if name.eq_ignore_ascii_case("content-length") {
-                length = value.trim().parse().ok();
-            }
-            moved |= name.eq_ignore_ascii_case("location");
-        }
-        if !(100..200).contains(&status) && !((300..400).contains(&status) && moved) {
-            return Some((status, length));
-        }
     }
 }
 
@@ -351,21 +250,7 @@ pub fn unpack_engine(package: &Path, dir: &Path) -> Result<PathBuf> {
     core.join(ENGINE).is_file().then_some(core).ok_or_else(|| "unpacking the engine failed".into())
 }
 
-/// Run a program to the end; its error output if it fails.
-fn run(cmd: &mut Command, what: &str) -> Result<()> {
-    let out = cmd.output().map_err(|e| format!("{what} failed: {e}"))?;
-    if out.status.success() {
-        return Ok(());
-    }
-    Err(format!("{what} failed: {}", String::from_utf8_lossy(&out.stderr).trim()))
-}
-
 // ------------------------------------------------------------------ what's running, what's in use
-
-/// True once the browser is closed.
-pub fn engine_free(layout: &Layout) -> bool {
-    !engine_running(&layout.engine())
-}
 
 /// Is a browser running from this engine folder (i.e. Peeg itself, not Firefox)?
 pub fn engine_running(engine_dir: &Path) -> bool {
@@ -376,36 +261,6 @@ pub fn engine_running(engine_dir: &Path) -> bool {
         let name = exe.file_name().and_then(OsStr::to_str).unwrap_or_default().trim_end_matches(" (deleted)");
         exe.parent() == Some(&dir) && [PEEG_ENGINE, ENGINE].contains(&name)
     })
-}
-
-/// True while Firefox (or Peeg) has this profile open: it keeps a lock on .parentlock.
-pub fn profile_in_use(dir: &Path) -> bool {
-    use std::os::fd::AsRawFd;
-    let Ok(file) = fs::OpenOptions::new().read(true).write(true).open(dir.join(".parentlock")) else { return false };
-    unsafe {
-        let mut l: libc::flock = std::mem::zeroed();
-        l.l_type = libc::F_WRLCK as _;
-        l.l_whence = libc::SEEK_SET as _;
-        // "Who would be in the way if I locked this?"
-        libc::fcntl(file.as_raw_fd(), libc::F_GETLK, &mut l) == 0 && l.l_type != libc::F_UNLCK as libc::c_short
-    }
-}
-
-/// The system lets go of the lock when the file closes, however the program ends.
-pub struct Lock(#[allow(dead_code)] fs::File);
-
-pub fn lock(path: &Path) -> Option<Lock> {
-    let file = fs::OpenOptions::new().write(true).create(true).truncate(false).open(path).ok()?;
-    // Try a few times: locked() below holds it for an instant.
-    (0..5).any(|i| {
-        thread::sleep(Duration::from_millis(20 * i));
-        file.try_lock().is_ok()
-    })
-    .then(|| Lock(file))
-}
-
-pub fn locked(path: &Path) -> bool {
-    fs::File::open(path).is_ok_and(|f| f.try_lock_shared().is_err())
 }
 
 // ------------------------------------------------------------------ installing a Peeg update
@@ -419,13 +274,9 @@ pub fn install_peeg(layout: &Layout, package: &Path, restart: bool) -> Result<()
         .and_then(|_| put_programs(&dir.join(SYSTEM_DIR.trim_start_matches('/')), &layout.root));
     let _ = fs::remove_dir_all(&dir);
     r?;
-    if run(Command::new(layout.tool_exe()).args(["repair", "--quiet"]).stdin(Stdio::null()), "finishing the Peeg update").is_err() {
-        // The programs are in place, and the launcher writes the rest at every start.
-        apply_peeg_files(layout)?;
-        update::finish_install(layout);
-    }
+    finish_peeg(layout)?;
     if restart {
-        ctx(Command::new(layout.launcher_exe()).spawn(), || "can't start Peeg Browser again".into())?;
+        ctx(start_peeg(layout), || "can't start Peeg Browser again".into())?;
     }
     Ok(())
 }
@@ -433,22 +284,6 @@ pub fn install_peeg(layout: &Layout, package: &Path, restart: bool) -> Result<()
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn reads_the_final_answer() {
-        let head = |s: &str| {
-            let mut r = io::Cursor::new(s.to_string());
-            let h = read_head(&mut r);
-            let mut rest = String::new();
-            r.read_to_string(&mut rest).unwrap();
-            (h, rest)
-        };
-        let two = "HTTP/1.1 302 Found\r\nLocation: https://x/y\r\nContent-Length: 0\r\n\r\nHTTP/2 200 \r\ncontent-length: 5\r\n\r\nHTTP/";
-        assert_eq!(head(two), (Some((200, Some(5))), "HTTP/".into()));
-        assert_eq!(head("HTTP/2 404 \r\n\r\nno"), (Some((404, None)), "no".into()));
-        assert_eq!(head("").0, None);
-        assert_eq!(head("HTTP/2 200 \r\ncontent-length: 5\r\n").0, None);
-    }
 
     #[test]
     fn only_mozillas_signature_counts() {
@@ -464,18 +299,6 @@ mod tests {
         assert_eq!(package_version(Path::new("/tmp/firefox-162.0.2.tar.xz")).as_deref(), Some("162.0.2"));
         assert_eq!(package_version(Path::new("firefox-latest/x.tar.xz")), None);
         assert_eq!(package_version(Path::new("firefox-..%2f.tar.xz")), None);
-    }
-
-    #[test]
-    fn esr_profiles_stay_with_esr() {
-        let dir = env::temp_dir().join(format!("peeg-test-esr-{}", std::process::id()));
-        fs::create_dir_all(&dir).unwrap();
-        assert!(shareable(&dir));
-        fs::write(dir.join("compatibility.ini"), "[Compatibility]\nLastPlatformDir=/usr/lib/firefox\n").unwrap();
-        assert!(shareable(&dir));
-        fs::write(dir.join("compatibility.ini"), "[Compatibility]\nLastPlatformDir=/usr/lib/firefox-esr\n").unwrap();
-        assert!(!shareable(&dir));
-        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

@@ -13,7 +13,7 @@ apt-get install -qy --no-install-recommends xvfb xauth xfwm4 dbus dbus-x11 xdoto
 useradd -m tester
 work=/home/tester/work
 mkdir -p "$work/shots"
-cp "$deb" "$newer" "$here/linux-smoke.py" "$work/"
+cp "$deb" "$newer" "$here/linux-smoke.py" "$here/smoke.py" "$work/"
 chown -R tester: "$work"
 # Mint 22 and Ubuntu 24.04 have this on; some test machines turn it off. (Older ones never have it.)
 if [ -n "${EXPECT_USERNS:-}" ] && [ -f /etc/apparmor.d/abi/4.0 ]; then

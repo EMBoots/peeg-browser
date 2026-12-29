@@ -358,6 +358,14 @@ tooltip {
     --panel-box-shadow: 0 0 4px var(--peeg-shadow) !important;
   }
 }
+/* macOS draws menus itself, see-through and with its own corners, and adds a shadow to the window */
+@media (-moz-platform: macos) {
+  panel:where(:not(.autoscroller, #DateTimePickerPanel, #selection-callout-panel)), menupopup:where(:not(#ContentSelectDropdown > *)) {
+    appearance: none !important;
+    background-color: transparent !important;
+    --panel-box-shadow: none !important;
+  }
+}
 /* Linux without a compositor (e.g. Xfce or MATE with it turned off) can't show see-through corners or
    soft shadows: menus are plain rectangles there */
 @media (-moz-platform: linux) and (not (-moz-gtk-csd-transparency-available)) {
@@ -454,7 +462,7 @@ findbar { background: var(--peeg-hdr) !important; border-top: 1px solid var(--pe
 /* ------------------------------------------------------------ motion
    Short, and one curve everywhere: quick start, soft landing. Colours fade, things that appear
    slide a few pixels into place. Off when the system's animations are off. */
-/* (Windows: "Animation effects". Linux Mint: "Effects".) */
+/* (Windows: "Animation effects". Linux Mint: "Effects". macOS: "Reduce motion".) */
 @media (prefers-reduced-motion: no-preference) {
   :root {
     --peeg-ease: cubic-bezier(.2, .8, .2, 1);

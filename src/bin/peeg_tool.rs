@@ -21,7 +21,7 @@ Peeg Tool
   peeg-tool engine install [FILE] download the latest engine from Mozilla, or use a
                                   downloaded Firefox installer
   peeg-tool engine copy-installed copy the installed Firefox in as the engine (offline)
-  peeg-tool list                  Firefox profiles on this PC
+  peeg-tool list                  Firefox profiles on this computer
   peeg-tool use firefox           share Firefox's default profile (the default): same tabs,
                                   bookmarks, passwords and sign-ins as Firefox
   peeg-tool use PROFILE           share a different Firefox profile
@@ -42,6 +42,10 @@ fn help() -> String {
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let quiet = args.iter().any(|a| a == "--quiet");
+    #[cfg(target_os = "macos")]
+    if args.is_empty() && !io::IsTerminal::is_terminal(&io::stdin()) && os::open_in_terminal() {
+        return;
+    }
     let code = match run(&args) {
         Ok(()) => 0,
         Err(e) => {
@@ -97,8 +101,11 @@ fn run(args: &[String]) -> Result<()> {
         #[cfg(windows)]
         ["shortcuts"] => shortcuts(&layout),
         // For building the .deb.
-        #[cfg(not(windows))]
+        #[cfg(target_os = "linux")]
         ["icons", dir] => icons(Path::new(dir)),
+        // For building the .dmg.
+        #[cfg(target_os = "macos")]
+        ["icns", file] => ctx(std::fs::write(file, icns()), || "can't write the icon".into()),
         ["help"] | ["-h"] | ["/?"] => {
             print!("{}", help());
             Ok(())
@@ -154,7 +161,7 @@ fn print_state(s: &State) {
 fn pick_profile() -> Result<PathBuf> {
     let profiles = firefox_profiles();
     if profiles.is_empty() {
-        return Err("no Firefox profiles found on this PC".into());
+        return Err("no Firefox profiles found on this computer".into());
     }
     println!();
     for (i, p) in profiles.iter().enumerate() {
@@ -283,7 +290,7 @@ fn engine_install(layout: &Layout, file: Option<&Path>, first_run: bool) -> Resu
             Ok(())
         }
         Err(e) if engine::find_installed_firefox().is_some() && file.is_none() => {
-            println!("\n  Download failed ({e}).\n  Using the Firefox installed on this PC instead.");
+            println!("\n  Download failed ({e}).\n  Using the Firefox installed on this computer instead.");
             let v = engine::copy_installed(layout)?;
             println!("  Engine is now Firefox {v}.");
             Ok(())
@@ -344,7 +351,7 @@ fn use_profile(layout: &Layout, which: &str) -> Result<()> {
         return Ok(());
     }
     if which.eq_ignore_ascii_case("firefox") {
-        let p = firefox_default_profile().ok_or("Firefox isn't set up on this PC (no default profile found)")?;
+        let p = firefox_default_profile().ok_or("Firefox isn't set up on this computer (no default profile found)")?;
         layout.follow_firefox()?;
         println!(
             "Peeg will share Firefox's profile:\n  {}\n\n\
@@ -415,7 +422,7 @@ fn shortcuts(layout: &Layout) -> Result<()> {
 }
 
 /// The Peeg icon in the sizes and folders Linux menus look in.
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
 fn icons(dir: &Path) -> Result<()> {
     for size in [16, 24, 32, 48, 64, 96, 128, 256] {
         let to = dir.join(format!("{size}x{size}")).join("apps");

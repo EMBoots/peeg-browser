@@ -1,4 +1,4 @@
-# Builds and tests Peeg Browser for Windows and Linux on every push, and publishes a GitHub release
+# Builds and tests Peeg Browser for Windows, Linux and macOS on every push, and publishes a GitHub release
 # when a version tag is pushed.
 #
 # To release: bump `version` in Cargo.toml, commit, then
@@ -140,9 +140,71 @@ jobs:
           name: shots-${{ matrix.base }}
           path: shots
 
+  # On Intel, because GitHub often has no Apple silicon machine free. It builds for both.
+  macos:
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rust toolchain
+        run: rustup toolchain install stable --profile minimal --target aarch64-apple-darwin --target x86_64-apple-darwin && rustup default stable
+
+      - name: Test
+        run: cargo test --release --locked
+
+      - name: Build
+        run: cargo build --release --locked --target aarch64-apple-darwin --target x86_64-apple-darwin
+
+      - name: Package
+        run: sh installer/macos/build-dmg.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: installer/Output/*.dmg
+          if-no-files-found: error
+
+      - name: Package for the update test
+        run: |
+          rm installer/Output/*.dmg
+          sed -i "" 's/^version = .*/version = "999.0.0"/' Cargo.toml
+          cargo build --release --target aarch64-apple-darwin --target x86_64-apple-darwin
+          sh installer/macos/build-dmg.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: test-update-macos
+          path: installer/Output/*.dmg
+          if-no-files-found: error
+
+  macos-test:
+    needs: macos
+    strategy:
+      fail-fast: false
+      matrix:
+        base: [macos-15, macos-26, macos-15-intel]
+    name: test on ${{ matrix.base }}
+    runs-on: ${{ matrix.base }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: macos, path: dmg }
+      - uses: actions/download-artifact@v4
+        with: { name: test-update-macos, path: newer }
+
+      - name: Use it like a person would
+        run: python3 -u tests/macos-smoke.py --dmg dmg/*.dmg --update newer/*.dmg --shots shots
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots-${{ matrix.base }}
+          path: shots
+
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [windows, linux, linux-test]
+    needs: [windows, linux, linux-test, macos, macos-test]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -151,13 +213,15 @@ jobs:
         with: { name: windows, path: out }
       - uses: actions/download-artifact@v4
         with: { name: linux, path: out }
+      - uses: actions/download-artifact@v4
+        with: { name: macos, path: out }
 
-      # One release with both, so neither system is offered an update that isn't there yet.
+      # One release with all of them, so no system is offered an update that isn't there yet.
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           cd out
-          sha256sum *.exe *.deb > SHA256SUMS.txt
+          sha256sum *.exe *.deb *.dmg > SHA256SUMS.txt
           cat SHA256SUMS.txt
           gh release create "$GITHUB_REF_NAME" * --repo "$GITHUB_REPOSITORY" --title "Peeg Browser ${GITHUB_REF_NAME#v}" --generate-notes

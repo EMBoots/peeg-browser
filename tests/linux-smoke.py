@@ -5,7 +5,9 @@ Run as a normal user inside an X session with a window manager (see .github/work
     python3 tests/linux-smoke.py --shots DIR [--update newer.deb]
 It sets up Peeg in that user's home folder, so it only runs for one that has no Peeg and no Firefox yet. Needs xdotool, x11-utils (xprop, xwininfo) and imagemagick (import).
 """
-import argparse, base64, fcntl, json, os, re, shutil, socket, subprocess, sys, tempfile, time, traceback
+import argparse, fcntl, json, os, re, shutil, subprocess, sys, tempfile, time
+import smoke
+from smoke import USER_JS, Browser, failed, keeps_profile_after_restart, read, ready_state, test, wait, write
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--shots", default="shots")
@@ -21,37 +23,6 @@ if any(map(os.path.exists, [ROOT, DATA, FIREFOX])):
     sys.exit("This user already has Peeg or Firefox data. Use a new test user.")
 ENV = {k: v for k, v in os.environ.items() if not k.startswith("XDG_")}
 ENV.update(MOZ_MARIONETTE="1", MOZ_REMOTE_ALLOW_SYSTEM_ACCESS="1", XDG_CURRENT_DESKTOP="X-Cinnamon")
-USER_JS = '''user_pref("marionette.port", 2828);
-user_pref("remote.prefs.recommended", false);
-user_pref("toolkit.startup.max_resumed_crashes", -1);
-user_pref("peeg.debug", true);
-user_pref("peeg.update.autoCheck", false);
-'''
-
-
-def wait(what, f, secs=60, every=0.5):
-    end = time.time() + secs
-    while True:
-        try:
-            r = f()
-            if r:
-                return r
-        except (OSError, AssertionError, KeyError):
-            pass
-        if time.time() > end:
-            raise AssertionError(f"timed out after {secs} s: {what}")
-        time.sleep(every)
-
-
-def write(path, text):
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "w") as f:
-        f.write(text)
-
-
-def read(path):
-    with open(path) as f:
-        return f.read()
 
 
 def start(*a, **kw):
@@ -91,65 +62,8 @@ def shot(name):
     subprocess.run(["import", "-window", "root", f"{args.shots}/{name}.png"], check=False)
 
 
-class Browser:
-    """Marionette connection, browser-window context."""
-
-    def __init__(self, secs=60):
-        self.id = 0
-        wait("the browser answers", self.connect, secs)
-        self.sock.settimeout(40)
-        self.cmd("WebDriver:NewSession", {"capabilities": {}})
-        self.cmd("Marionette:SetContext", {"value": "chrome"})
-        wait("Peeg's status bar", lambda: self.js("return !!document.getElementById('peeg-statusbar')"), 30)
-
-    def connect(self):
-        self.sock = socket.create_connection(("127.0.0.1", 2828), 2)
-        return self.recv()  # it hangs up while it's still busy with the previous connection
-
-    def recv(self):
-        n = b""
-        while (c := self.sock.recv(1)) != b":":
-            if not c:
-                raise OSError("closed")
-            n += c
-        data = b""
-        while len(data) < int(n):
-            data += self.sock.recv(int(n) - len(data))
-        return json.loads(data)
-
-    def cmd(self, name, params):
-        self.id += 1
-        msg = json.dumps([0, self.id, name, params]).encode()
-        self.sock.sendall(str(len(msg)).encode() + b":" + msg)
-        _, _, err, result = self.recv()
-        assert not err, f"{name}: {err}"
-        return result
-
-    def js(self, script, *a):
-        return self.cmd("WebDriver:ExecuteScript", {"script": script, "args": list(a)})["value"]
-
-    def quit(self):
-        try:
-            self.js("setTimeout(() => Services.startup.quit(Ci.nsIAppStartup.eAttemptQuit), 100)")
-        except OSError:
-            pass
-        self.sock.close()
-        wait("the browser closes", lambda: not main_processes(), 30)
-
-
-failed = []
-
-
-def test(f):
-    print(f"\n== {f.__doc__}", flush=True)
-    t = time.time()
-    try:
-        f()
-        print(f"   ok ({time.time() - t:.1f} s)", flush=True)
-    except Exception:
-        traceback.print_exc()
-        failed.append(f.__doc__)
-        shot("failed-" + f.__name__)
+Browser.main_processes = staticmethod(main_processes)
+smoke.on_failure = lambda name: shot("failed-" + name)
 
 
 @test
@@ -180,10 +94,7 @@ def first_start():
     assert info["sandbox"] >= 4
     if os.environ.get("EXPECT_USERNS"):
         assert info["userns"], "the engine can't use user namespaces: the AppArmor profile isn't working"
-    wait("uBlock Origin and Bitwarden", lambda: b.js("""
-        const { AddonManager } = ChromeUtils.importESModule("resource://gre/modules/AddonManager.sys.mjs");
-        return Promise.all(["uBlock0@raymondhill.net", "{446900e4-71c2-419f-a6a7-df9c091e268b}"].map(id => AddonManager.getAddonByID(id)))
-          .then(a => a.every(x => x?.isActive))"""), 90, 2)
+    b.addons_ready()
     log = read(ROOT + "/peeg/peeg.log")
     assert "window ready" in log and "rror" not in log.replace("console", ""), log
 
@@ -286,8 +197,7 @@ def update_from_the_browser():
     now = read(ROOT + "/peeg/version.txt")
     b = Browser()
     engine = b.js("return Services.appinfo.version")
-    write(DATA + "/updates/state.json", json.dumps({"phase": "ready", "peeg_current": now, "peeg_latest": newer, "engine_current": engine,
-        "engine_latest": engine, "percent": "", "message": f"Restart to update to Peeg {newer}", "peeg_installer": deb, "engine_staged": "", "checked": "1", "incomplete": ""}))
+    write(DATA + "/updates/state.json", ready_state(now, engine, newer, deb))
     b.js("OpenBrowserWindow()")  # reads the state
     wait("the button", lambda: b.js("return document.getElementById('peeg-sb-update').textContent.includes('Restart to update')"), 15)
     old = main_processes()
@@ -316,6 +226,27 @@ def looks_for_updates():
 
 
 @test
+def engine_update():
+    """A Firefox engine update: downloads, checks, swaps in, starts again"""
+    if main_processes():
+        Browser().quit()
+    ini = ROOT + "/engine/application.ini"
+    real = re.search(r"\nVersion=(.+)", read(ini)).group(1)
+    write(ini, read(ini).replace("\nVersion=" + real, "\nVersion=100.0"))  # an old engine, as far as Peeg Tool can tell
+    assert "available" in tool("update", "check").stdout
+    assert tool("update", "download").returncode == 0
+    assert os.path.isdir(ROOT + "/engine.new")
+    # Not tool(): the browser it starts keeps the output open, so waiting for the end of it would take forever.
+    log = open(args.shots + "/apply.log", "w")
+    assert subprocess.run(["peeg-tool", "update", "apply", "--restart"], env=ENV, stdin=subprocess.DEVNULL, stdout=log, stderr=log, timeout=120).returncode == 0, read(log.name)
+    b = Browser()
+    have = b.js("return Services.appinfo.version"), re.search(r"\nVersion=(.+)", read(ini)).group(1)
+    assert have == (real, real), have
+    assert not os.path.exists(ROOT + "/engine.new") and not os.path.exists(ROOT + "/engine.old")
+    b.quit()
+
+
+@test
 def shares_firefox():
     """Opens Firefox's profile, and waits while Firefox has it open"""
     if main_processes():
@@ -340,6 +271,7 @@ def shares_firefox():
     subprocess.run(["xdotool", "windowfocus", "--sync", win, "key", "Return"], check=True, timeout=20)
     b = Browser()
     assert b.js("return Services.dirsvc.get('ProfD', Ci.nsIFile).path") == prof
+    b = keeps_profile_after_restart(b, prof, FIREFOX + "/profiles.ini")
     # The open browser holds the lock our check looks at, and starting again still goes to its window.
     assert "open now" in tool("status").stdout
     assert start("--new-window").wait(30) == 0
