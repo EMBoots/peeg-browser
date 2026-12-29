@@ -52,34 +52,6 @@ def patched(changes, f):
         finally:
             open(PLIST, "wb").write(data); sh(f"touch '{APP}'; {LSREG} -f '{APP}'")
     return g
-class Fx(Browser):
-    def __init__(self):
-        self.id = 0
-        wait("Firefox answers", self.connect, 60)
-        self.sock.settimeout(40)
-        self.cmd("WebDriver:NewSession", {"capabilities": {}})
-        self.cmd("Marionette:SetContext", {"value": "chrome"})
-def stock(n):
-    write(PROF + "-fx/user.js", USER_JS)
-    start = f"open /Applications/Firefox.app --args -profile '{PROF}-fx'"
-    sh(start); b = Fx(); n.append(dock("Firefox")); b.quit(); n.append(dock("Firefox"))
-    sh(start); b = Fx(); n.append(dock("Firefox"))
-    b.js("setTimeout(() => Services.startup.quit(Ci.nsIAppStartup.eAttemptQuit | Ci.nsIAppStartup.eRestart), 100)"); b.sock.close(); time.sleep(5)
-    b = Fx(); n.append(dock("Firefox")); b.quit(); n.append(dock("Firefox"))
-def reopened_after(delay):
-    def f(n):
-        sh(f"open '{APP}'"); b = Browser(); n.append(dock()); b.quit()
-        time.sleep(delay)
-        sh(f"open '{APP}'"); b = Browser(); n.append(dock()); b.quit(); n.append(dock())
-    return f
-def update(n):
-    tool, ini = APP + "/Contents/MacOS/peeg-tool", APP + "/Contents/Resources/application.ini"
-    text = open(ini).read()
-    write(ini, re.sub(r"\nVersion=.+", "\nVersion=100.0", text))
-    sh(f"'{tool}' update check"); sh(f"'{tool}' update download", 300)
-    # Opened with a link, so the waiting update isn't installed yet.
-    p = subprocess.Popen([tool, "update", "apply", "--restart"], stdin=subprocess.DEVNULL) if False else None
-    sh(f"open '{APP}'"); b = Browser(); n.append(dock()); n.append(b.js("return Services.appinfo.version")); b.quit(); n.append(dock())
 def update_while_open(n):
     tool = APP + "/Contents/MacOS/peeg-tool"
     sh(f"open '{APP}'"); b = Browser(); n.append(dock())
@@ -89,11 +61,40 @@ def update_while_open(n):
     p = subprocess.Popen([tool, "update", "apply", "--restart"], stdin=subprocess.DEVNULL)
     time.sleep(1); b.quit(); p.wait(120)
     b = Browser(); n.append(dock()); b.quit(); n.append(dock())
-sh("rm -rf /Applications/Firefox.app; curl -sLo /tmp/fx.dmg 'https://ftp.mozilla.org/pub/firefox/releases/162.0.2/mac/en-US/Firefox%20162.0.2.dmg'; mkdir -p /tmp/fx; hdiutil attach -nobrowse -readonly -mountpoint /tmp/fx /tmp/fx.dmg; ditto /tmp/fx/Firefox.app /Applications/Firefox.app", 300)
-for d in 0, 1, 3:
-    report(f"2-reopened-after-{d}s", reopened_after(d))
-report("3-update-waiting-then-open", update)
-report("4-update-while-open", update_while_open)
-WATCH = "Firefox.app/Contents/MacOS/firefox"
-report("1-mozilla-firefox-restart", stock)
-sh("pkill -x firefox")
+WAIT = f"while pgrep -f 'MacOS/peeg-engine' >/dev/null; do sleep 0.1; done; "
+def spawn(b, command):
+    b.js("""const p = Cc["@mozilla.org/process/util;1"].createInstance(Ci.nsIProcess);
+        const f = Cc["@mozilla.org/file/local;1"].createInstance(Ci.nsIFile); f.initWithPath("/bin/sh"); p.init(f);
+        p.runwAsync(["-c", arguments[0]], 2)""", command)
+def inside(command, before=""):
+    def f(n):
+        sh(f"open '{APP}'"); b = Browser(); n.append(dock())
+        if before: b.js(before)
+        if command:
+            spawn(b, command); time.sleep(1); b.quit()
+            b = Browser(90)
+        else:
+            b = restart(b)
+        n.append(dock())
+        print("   ", sh("lsappinfo info io.github.emboots.peeg-browser | grep -iE 'parent|original'").replace("\n", " "))
+        b.quit(); n.append(dock())
+    return f
+def button(n):
+    tool, ini = APP + "/Contents/MacOS/peeg-tool", APP + "/Contents/Resources/application.ini"
+    sh(f"open '{APP}'"); b = Browser(); n.append(dock())
+    write(ini, re.sub(r"\nVersion=.+", "\nVersion=100.0", open(ini).read()))
+    sh(f"'{tool}' update check"); sh(f"'{tool}' update download", 300)
+    old = pids()
+    b.js("OpenBrowserWindow()")
+    wait("the button", lambda: b.js("return document.getElementById('peeg-sb-update').textContent.includes('Restart to update')"), 20)
+    b.js("setTimeout(() => document.getElementById('peeg-sb-update').click(), 200)"); b.sock.close()
+    wait("a new browser", lambda: pids() and pids() != old, 90)
+    b = Browser(); n.append(dock()); n.append(b.js("return Services.appinfo.version")); b.quit(); n.append(dock())
+report("a-update-button", button)
+report("b-restart", inside(None))
+report("c-open-from-inside", inside(WAIT + f"open '{APP}'"))
+report("d-open-from-inside-clean-env", inside(WAIT + f"env -i HOME=\"$HOME\" USER=\"$USER\" PATH=/usr/bin:/bin open '{APP}'"))
+report("e-restart-clean-env", inside(None, "for (const k of ['__CFBundleIdentifier', 'XPC_SERVICE_NAME', 'XPC_FLAGS', 'PEEG_DATA_DIR']) Services.env.set(k, '')"))
+report("f-restart-no-dock-early", inside(None, "Services.env.set('MOZ_LAUNCHED_CHILD', '')"))
+print(sh(f"codesign --force --sign - '{APP}/Contents/MacOS/Peeg Browser'; codesign --force --sign - '{APP}'; codesign --verify '{APP}'; {LSREG} -f '{APP}'")[-600:])
+report("g-restart-sealed-app", inside(None))
