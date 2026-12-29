@@ -7,7 +7,7 @@ for a user that has no Peeg and no Firefox data yet. Needs a logged-in desktop.
 """
 import argparse, fcntl, json, os, re, shutil, subprocess, sys, tempfile, time
 import smoke
-from smoke import USER_JS, Browser, failed, read, ready_state, test, wait, write
+from smoke import USER_JS, Browser, failed, keeps_profile_after_restart, read, ready_state, test, wait, write
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--dmg", required=True)
@@ -337,6 +337,7 @@ def shares_firefox():
     script('tell application "System Events" to tell process "UserNotificationCenter" to click button "Retry" of window 1')
     b = Browser()
     assert os.path.realpath(b.js("return Services.dirsvc.get('ProfD', Ci.nsIFile).path")) == os.path.realpath(prof)
+    b = keeps_profile_after_restart(b, prof, FIREFOX + "/profiles.ini")
     # The open browser holds the lock our check looks at, and opening it again just brings it to the front.
     assert "open now" in tool("status").stdout
     subprocess.run(["open", ROOT], check=True)

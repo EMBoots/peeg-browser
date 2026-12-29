@@ -7,7 +7,7 @@ It sets up Peeg in that user's home folder, so it only runs for one that has no 
 """
 import argparse, fcntl, json, os, re, shutil, subprocess, sys, tempfile, time
 import smoke
-from smoke import USER_JS, Browser, failed, read, ready_state, test, wait, write
+from smoke import USER_JS, Browser, failed, keeps_profile_after_restart, read, ready_state, test, wait, write
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--shots", default="shots")
@@ -271,6 +271,7 @@ def shares_firefox():
     subprocess.run(["xdotool", "windowfocus", "--sync", win, "key", "Return"], check=True, timeout=20)
     b = Browser()
     assert b.js("return Services.dirsvc.get('ProfD', Ci.nsIFile).path") == prof
+    b = keeps_profile_after_restart(b, prof, FIREFOX + "/profiles.ini")
     # The open browser holds the lock our check looks at, and starting again still goes to its window.
     assert "open now" in tool("status").stdout
     assert start("--new-window").wait(30) == 0

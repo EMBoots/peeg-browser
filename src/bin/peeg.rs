@@ -27,10 +27,6 @@ fn run() -> Result<()> {
     let args = link_args(std::env::args_os().skip(1).collect())?;
     // On a Mac the engine restarts itself (after an add-on, say) through this launcher, with everything it was started with.
     let restarted = cfg!(target_os = "macos") && args.iter().any(|a| a == "-profile");
-    #[cfg(target_os = "macos")]
-    if restarted && os::reopen(&layout) {
-        return Ok(());
-    }
 
     // An update is being installed right now: starting the engine would get in its way.
     // (Not while the browser is open: then the update is waiting for it to close.)
@@ -116,7 +112,10 @@ fn run() -> Result<()> {
         cmd.args(&args)
             // Read by peeg.cfg: where updates and Peeg's own profile live.
             .env("PEEG_DATA_DIR", &layout.data)
-            .env("PEEG_OWN_PROFILE", layout.own_profile());
+            .env("PEEG_OWN_PROFILE", layout.own_profile())
+            // Firefox gives every installation a default profile of its own. When the browser restarts itself, that
+            // rule beats the profile given here: Peeg would come back with a new, empty profile instead of Firefox's.
+            .env("MOZ_LEGACY_PROFILES", "1");
         os::launch_engine(&mut cmd)
     };
     // Mozilla's own program is the way out if Peeg's copy is missing or blocked.

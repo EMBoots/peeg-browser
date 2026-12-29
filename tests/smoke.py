@@ -88,6 +88,19 @@ class Browser:
               .then(a => a.every(x => x?.isActive))"""), 90, 2)
 
 
+def keeps_profile_after_restart(b, profile, ini):
+    """The browser restarts itself and comes back with the same profile, without changing Firefox's list of profiles."""
+    before, old = read(ini), Browser.main_processes()
+    b.js("setTimeout(() => Services.startup.quit(Ci.nsIAppStartup.eAttemptQuit | Ci.nsIAppStartup.eRestart), 100)")
+    b.sock.close()
+    wait("the restarted browser", lambda: Browser.main_processes() and not set(Browser.main_processes()) & set(old), 60)
+    b = Browser()
+    have = b.js("return Services.dirsvc.get('ProfD', Ci.nsIFile).path")
+    assert os.path.realpath(have) == os.path.realpath(profile), f"came back with {have}"
+    assert "default-release-1" not in read(ini) and read(ini).count("[Install") == before.count("[Install"), read(ini)
+    return b
+
+
 def ready_state(version, engine, newer, package):
     """state.json as it is once a Peeg update is downloaded."""
     return json.dumps({"phase": "ready", "peeg_current": version, "peeg_latest": newer, "engine_current": engine, "engine_latest": engine, "percent": "",
