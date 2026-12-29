@@ -1,35 +1,51 @@
-"""Temporary: does Mozilla's own Firefox also leave a second Dock icon when it restarts itself?"""
-import os, subprocess, sys, time
+"""Temporary: which way of restarting leaves one Dock icon? And is the engine update reliable?"""
+import json, os, re, subprocess, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from smoke import USER_JS, Browser, wait, write
+from smoke import Browser, read, write
 shots = sys.argv[1]
-def sh(c):
-    r = subprocess.run(c, shell=True, capture_output=True, text=True, timeout=300)
+APP = "/Applications/Peeg Browser.app"
+ENGINE = APP + "/Contents/MacOS/peeg-engine"
+def sh(c, secs=300):
+    r = subprocess.run(c, shell=True, capture_output=True, text=True, timeout=secs, stdin=subprocess.DEVNULL)
     return (r.stdout + r.stderr).strip()
-def dock(when):
-    names = sh("""osascript -e 'tell application "System Events" to tell process "Dock" to get name of every UI element of list 1'""")
-    print(when, "| Firefox:", names.split(", ").count("Firefox"), "| Peeg:", names.split(", ").count("Peeg Browser"), "|", names[-120:], flush=True)
-    sh(f"screencapture -x '{shots}/dock-{when}.png'")
-class Fx(Browser):
-    def __init__(self):
-        self.id = 0
-        wait("Firefox answers", self.connect, 60)
-        self.sock.settimeout(40)
-        self.cmd("WebDriver:NewSession", {"capabilities": {}})
-        self.cmd("Marionette:SetContext", {"value": "chrome"})
-pids = lambda: sh("pgrep -f '/Applications/Firefox.app/Contents/MacOS/firefox'").split()
-print(sh("pkill peeg-engine; sleep 3; curl -sLo /tmp/fx.dmg 'https://ftp.mozilla.org/pub/firefox/releases/162.0.2/mac/en-US/Firefox%20162.0.2.dmg' && mkdir -p /tmp/fx && hdiutil attach -nobrowse -readonly -mountpoint /tmp/fx /tmp/fx.dmg >/dev/null && rm -rf /Applications/Firefox.app && ditto /tmp/fx/Firefox.app /Applications/Firefox.app && ls /Applications | grep -i fire"))
-prof = os.path.expanduser("~/Library/Application Support/Firefox/Profiles/stock")
-write(prof + "/user.js", USER_JS)
-for k in "MOZ_MARIONETTE", "MOZ_REMOTE_ALLOW_SYSTEM_ACCESS":
-    sh(f"launchctl setenv {k} 1")
-dock("0-before")
-start = lambda: subprocess.run(["open", "/Applications/Firefox.app", "--args", "-profile", prof], check=True)
-start(); b = Fx(); time.sleep(3); dock("1-started")
-old = pids()
-b.js("setTimeout(() => Services.startup.quit(Ci.nsIAppStartup.eAttemptQuit | Ci.nsIAppStartup.eRestart), 100)"); b.sock.close()
-time.sleep(4); b = Fx(); time.sleep(3); print(old, pids()); dock("2-restarted")
-b.js("setTimeout(() => Services.startup.quit(Ci.nsIAppStartup.eAttemptQuit), 100)"); b.sock.close(); time.sleep(6); dock("3-closed")
-start(); b = Fx(); time.sleep(3); dock("4-opened-again")
-sh("pkill -x firefox")
-print(sh("defaults read com.apple.dock recent-apps")[:6000])
+def pids():
+    return [int(l.split(None, 1)[0]) for l in sh("ps -axo pid=,comm=").splitlines() if l.endswith(ENGINE)]
+Browser.main_processes = staticmethod(pids)
+def dock():
+    return sh("""osascript -e 'tell application "System Events" to tell process "Dock" to get name of every UI element of list 1'""").split(", ").count("Peeg Browser")
+if pids():
+    Browser().quit()
+sh("pkill UserNotificationCenter")
+for mode in "0", "a", "b", "c":
+    try:
+        sh(f"launchctl setenv PEEG_DOCK {mode}; defaults delete com.apple.dock recent-apps; killall Dock; sleep 5")
+        n = [dock()]
+        sh(f"open '{APP}'"); b = Browser(); time.sleep(2); n.append(dock()); old = pids()
+        for i in range(2):
+            b.js("setTimeout(() => Services.startup.quit(Ci.nsIAppStartup.eAttemptQuit | Ci.nsIAppStartup.eRestart), 100)"); b.sock.close()
+            time.sleep(6); b = Browser(); time.sleep(3); n.append(dock())
+        new = pids()
+        info = sh("lsappinfo info io.github.emboots.peeg-browser | grep -iE 'path|parent'")
+        prof = b.js("return Services.dirsvc.get('ProfD', Ci.nsIFile).path")
+        front = b.js("return Services.focus.activeWindow == window")
+        sh(f"screencapture -x '{shots}/dock-{mode}.png'")
+        b.quit(); time.sleep(3); n.append(dock())
+        sh(f"open '{APP}'"); b = Browser(); time.sleep(3); n.append(dock()); b.quit()
+        print(f"MODE {mode}: before, opened, restarted, restarted, closed, opened: {n}; pids {old} {new}; {prof}; front {front}\n   {info}", flush=True)
+    except Exception as e:
+        print(f"MODE {mode}: {e!r} {n} {pids()} " + sh("ps -axo pid,ppid,command | grep -i peeg | cut -c1-200"), flush=True)
+        sh("pkill peeg-engine; sleep 3")
+sh("launchctl unsetenv PEEG_DOCK")
+tool, ini = APP + "/Contents/MacOS/peeg-tool", APP + "/Contents/Resources/application.ini"
+for i in range(3 if os.uname().machine == "x86_64" else 0):
+    try:
+        t = time.time()
+        write(ini, re.sub(r"\nVersion=.+", "\nVersion=100.0", read(ini)))
+        for a in "check", "download", "apply --restart":
+            r = sh(f"'{tool}' update {a}")
+        first = pids()
+        b = Browser()
+        print("UPDATE", i, first, pids(), b.js("return Services.appinfo.version"), re.search(r"\nVersion=(.+)", read(ini)).group(1), f"{time.time() - t:.0f} s", r[-100:], flush=True)
+        b.quit()
+    except Exception as e:
+        print("UPDATE", i, repr(e), pids(), flush=True)

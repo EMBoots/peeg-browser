@@ -240,7 +240,8 @@ def engine_update():
     log = open(args.shots + "/apply.log", "w")
     assert subprocess.run(["peeg-tool", "update", "apply", "--restart"], env=ENV, stdin=subprocess.DEVNULL, stdout=log, stderr=log, timeout=120).returncode == 0, read(log.name)
     b = Browser()
-    assert b.js("return Services.appinfo.version") == real and "Version=" + real in read(ini)
+    have = b.js("return Services.appinfo.version"), re.search(r"\nVersion=(.+)", read(ini)).group(1)
+    assert have == (real, real), have
     assert not os.path.exists(ROOT + "/engine.new") and not os.path.exists(ROOT + "/engine.old")
     b.quit()
 

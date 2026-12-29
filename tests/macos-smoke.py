@@ -306,7 +306,8 @@ def engine_update():
     assert os.path.isdir("/Applications/.Peeg Browser.app.new")
     assert tool("update", "apply", "--restart").returncode == 0
     b = Browser()
-    assert b.js("return Services.appinfo.version") == real and "Version=" + real in read(ini)
+    have = b.js("return Services.appinfo.version"), re.search(r"\nVersion=(.+)", read(ini)).group(1)
+    assert have == (real, real), have
     left = [f for f in os.listdir("/Applications") if "Peeg" in f]
     assert left == ["Peeg Browser.app"], left
     not_marked()

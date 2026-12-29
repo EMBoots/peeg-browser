@@ -196,7 +196,7 @@ jobs:
       - name: Use it like a person would
         run: python3 -u tests/macos-smoke.py --dmg dmg/*.dmg --update newer/*.dmg --shots shots
 
-      - name: Dock icons of Mozilla's Firefox (temporary)
+      - name: Dock icons (temporary)
         if: always()
         run: python3 -u tests/dock-check.py shots
 
